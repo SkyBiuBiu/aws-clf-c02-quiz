@@ -99,7 +99,7 @@ jobs:
             - 架构：nginx(web) + FastAPI(api) 双容器，docker compose 编排
             - GHCR 镜像：`${{ env.IMAGE_API }}:${{ needs.build.outputs.version }}` / `${{ env.IMAGE_WEB }}:${{ needs.build.outputs.version }}`
             - 触发：${{ github.event_name }} / ${{ github.ref_name }}
-            - 自动部署到 `103.236.82.117:51953`（服务器本地构建，docker compose 运行）
+            - 自动部署到目标服务器（服务器本地构建，docker compose 运行）
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
