@@ -19,6 +19,10 @@
           <option value="correct">已答对</option>
           <option value="wrong">已答错</option>
         </select>
+        <select v-model="domain" @change="reload(1)">
+          <option value="">全部考域</option>
+          <option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</option>
+        </select>
         <button @click="reload(1)" class="btn">筛选</button>
       </div>
 
@@ -29,6 +33,7 @@
             <router-link :to="'/q/' + q.seq" class="q-link">
               <span class="q-no">#{{ q.seq }}</span>
               <span class="q-stem">{{ q.stem }}</span>
+              <span class="badge domain-badge">{{ q.domain }}</span>
               <span class="badge" :class="q.multi ? 'multi' : 'single'">{{ q.multi ? '多选' : '单选' }}</span>
               <span v-if="q.status === 'correct'" class="dot ok" title="已答对">●</span>
               <span v-else-if="q.status === 'wrong'" class="dot bad" title="已答错">●</span>
@@ -59,6 +64,8 @@ const page = ref(1)
 const size = 20
 const keyword = ref('')
 const status = ref('')
+const domain = ref('')
+const domains = ref([])
 const loading = ref(false)
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / size)))
 
@@ -66,7 +73,8 @@ async function load(p) {
   loading.value = true
   try {
     const params = new URLSearchParams({
-      page: p, size, keyword: keyword.value, status: status.value, device_id: getDeviceId()
+      page: p, size, keyword: keyword.value, status: status.value,
+      domain: domain.value, device_id: getDeviceId()
     })
     const r = await fetch('/api/questions?' + params)
     const data = await r.json()
@@ -81,8 +89,9 @@ async function load(p) {
 function reload(p) { load(p) }
 
 onMounted(async () => {
-  const r = await fetch('/api/meta')
-  meta.value = await r.json()
+  const [mr, dr] = await Promise.all([fetch('/api/meta'), fetch('/api/domains')])
+  meta.value = await mr.json()
+  domains.value = await dr.json()
   load(1)
 })
 </script>

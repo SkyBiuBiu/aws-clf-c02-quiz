@@ -9,6 +9,7 @@
           <span class="q-no big">#{{ q.seq }}</span>
           <span v-if="q.orig !== q.seq" class="orig">原题号 {{ q.orig }}</span>
           <span class="badge" :class="q.multi ? 'multi' : 'single'">{{ q.multi ? '多选题' : '单选题' }}</span>
+          <span class="badge domain-badge">{{ q.domain }}</span>
           <span v-if="q.last" class="last-hint" :class="q.last.is_correct ? 'ok' : 'bad'">
             上次作答：{{ q.last.user_answer }} {{ q.last.is_correct ? '✓ 正确' : '✗ 错误' }}
           </span>

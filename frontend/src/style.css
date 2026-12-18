@@ -120,9 +120,103 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .filter-line { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .device-tip { color: var(--muted); font-size: 12px; }
 
+/* ===== 考域标签 ===== */
+.domain-badge { background: #eef0f8; color: #4a4f8a; font-size: 11px; }
+
+/* ===== 模拟考试：配置 ===== */
+.hero.small { padding: 22px 28px; }
+.hero.small h1 { font-size: 22px; }
+.setup .cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cfg-item { display: flex; flex-direction: column; gap: 6px; }
+.cfg-item label { font-size: 13px; color: var(--muted); font-weight: 600; }
+.cfg-item select, .custom-count {
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px;
+  background: #fff; width: 100%;
+}
+.custom-count { margin-top: 6px; }
+.cfg-note {
+  margin-top: 18px; padding: 12px 14px; background: #f7f8fa; border-radius: 8px;
+  font-size: 13px; color: #57606a; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.err { margin-top: 12px; color: var(--bad); font-size: 13px; }
+.actions.center { display: flex; justify-content: center; gap: 12px; margin-top: 20px; }
+.small-btn { padding: 6px 12px; font-size: 12px; }
+.small-btn.active { border-color: var(--orange); color: var(--orange); }
+
+/* ===== 模拟考试：答题 ===== */
+.exam-bar { display: flex; align-items: center; justify-content: space-between; }
+.exam-meta { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.timer {
+  font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink);
+  padding: 6px 16px; background: #f7f8fa; border-radius: 8px;
+}
+.timer.urgent { color: #fff; background: var(--bad); }
+.progress-line { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; font-size: 13px; color: var(--muted); }
+.progress-track { flex: 1; height: 8px; background: #eef0f3; border-radius: 4px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--orange); transition: width .2s; }
+.nav-row { display: flex; justify-content: space-between; margin-top: 24px; }
+.inline-feedback {
+  margin-top: 20px; padding: 16px; border-radius: 10px; background: #f7f8fa; border: 1px solid var(--line);
+}
+.inline-feedback p { margin: 0 0 6px; font-weight: 600; }
+.explain h3 { font-size: 13px; margin: 6px 0; color: var(--muted); }
+.explain p { margin: 0; font-size: 14px; white-space: pre-wrap; color: #3d4855; }
+.card-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px; }
+.card-cell {
+  aspect-ratio: 1; border: 1px solid var(--line); background: #fff; border-radius: 8px;
+  cursor: pointer; font-size: 13px; transition: all .12s;
+}
+.card-cell:hover { border-color: var(--orange); }
+.card-cell.done { background: #fff0e0; border-color: var(--orange); color: var(--orange-dark); font-weight: 600; }
+.card-cell.cur { outline: 2px solid var(--orange); outline-offset: 1px; }
+.card-cell.right { background: #eafaef; border-color: var(--ok); color: var(--ok); }
+.card-cell.wrong { background: #fdecec; border-color: var(--bad); color: var(--bad); }
+.card-legend { display: flex; gap: 18px; margin-top: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.card-legend span { display: flex; align-items: center; gap: 6px; }
+.lg { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); background: #fff; }
+.lg.done { background: #fff0e0; border-color: var(--orange); }
+.lg.right { background: #eafaef; border-color: var(--ok); }
+.lg.wrong { background: #fdecec; border-color: var(--bad); }
+.lg.cur { outline: 2px solid var(--orange); outline-offset: 1px; }
+.submit-row { display: flex; gap: 12px; margin-top: 20px; }
+
+/* ===== 模拟考试：成绩单 ===== */
+.score-panel { padding: 24px; }
+.score-panel.pass { border-color: #b7e4c0; }
+.score-panel.fail { border-color: #f4c7c7; }
+.score-main { display: flex; align-items: center; gap: 28px; }
+.score-num { font-size: 56px; font-weight: 700; color: var(--orange); line-height: 1; }
+.score-num small { font-size: 24px; }
+.score-label { display: flex; flex-direction: column; }
+.score-label b { font-size: 20px; }
+.score-label span { color: var(--muted); font-size: 13px; }
+.pass .score-label b { color: var(--ok); }
+.fail .score-label b { color: var(--bad); }
+.score-meta { display: flex; gap: 28px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.score-meta b { color: var(--ink); }
+.review-item { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.review-item:last-child { border-bottom: none; }
+.review-item.right { border-left: 3px solid var(--ok); padding-left: 14px; }
+.review-item.wrong { border-left: 3px solid var(--bad); padding-left: 14px; }
+.review-head { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; font-size: 13px; margin-bottom: 8px; }
+.review-head .answer { color: var(--ok); }
+.stem.small { font-size: 14px; margin: 8px 0; font-weight: 400; }
+
+/* ===== 错题本 ===== */
+.wrong-item { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.wrong-item:last-of-type { border-bottom: none; }
+.wrong-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.wrong-head .time { margin-left: auto; }
+.ans-line { display: flex; gap: 24px; font-size: 13px; margin-top: 8px; }
+.ans-line .answer { color: var(--ok); }
+.wrong-actions { display: flex; gap: 10px; margin-top: 12px; }
+
 @media (max-width: 600px) {
   .stat-row { gap: 20px; }
   .q-stem { white-space: normal; }
   .topbar { padding: 0 14px; }
   .brand span:last-child { font-size: 15px; }
+  .setup .cfg-grid { grid-template-columns: 1fr; }
+  .card-grid { grid-template-columns: repeat(6, 1fr); }
+  .topbar nav { gap: 12px; font-size: 12px; }
 }

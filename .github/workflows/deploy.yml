@@ -1,9 +1,9 @@
 name: Build, Release & Deploy
 
 # 国内服务器拉取 GHCR 大镜像极慢（blob 下载被限流），因此部署采用「服务器本地构建」：
-# 1) CI 正常构建并推送 GHCR（版本存档）
+# 1) CI 构建并推送 api/web 两个镜像到 GHCR（版本存档）
 # 2) CI 生成 GitHub Release
-# 3) SSH 到服务器，从 codeload 下载该 tag 源码 → docker build 本地镜像 → 切流 → 健康检查 → 失败回滚
+# 3) SSH 到服务器，从 codeload 下载该 tag 源码 → docker compose build（本地）→ up -d → 健康检查 → 失败回滚
 on:
   push:
     branches: [main]
@@ -17,7 +17,8 @@ on:
 
 env:
   # GHCR 要求仓库名全小写
-  IMAGE: ghcr.io/skybiubiu/aws-clf-c02-quiz
+  IMAGE_API: ghcr.io/skybiubiu/aws-clf-c02-quiz-api
+  IMAGE_WEB: ghcr.io/skybiubiu/aws-clf-c02-quiz-web
   REPO: SkyBiuBiu/aws-clf-c02-quiz
 
 permissions:
@@ -26,7 +27,7 @@ permissions:
 
 jobs:
   build:
-    name: 构建镜像并推送 GHCR（版本存档）
+    name: 构建 api/web 双镜像并推送 GHCR（版本存档）
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -53,17 +54,31 @@ jobs:
           echo "version=${V}" >> "$GITHUB_OUTPUT"
           echo "版本号: ${V}"
 
-      - name: 构建并推送镜像（多 tag）
+      - name: 构建并推送 API 镜像
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: ./Dockerfile.api
           push: true
           tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE }}:sha-${{ github.sha }}
-            ${{ env.IMAGE }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ${{ env.IMAGE_API }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE_API }}:sha-${{ github.sha }}
+            ${{ env.IMAGE_API }}:latest
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: 构建并推送 Web 镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.web
+          push: true
+          tags: |
+            ${{ env.IMAGE_WEB }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE_WEB }}:sha-${{ github.sha }}
+            ${{ env.IMAGE_WEB }}:latest
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
 
   release:
     name: 生成 GitHub Release
@@ -81,14 +96,15 @@ jobs:
           generate_release_notes: true
           body: |
             ## AWS CLF-C02 刷题系统 ${{ needs.build.outputs.version }}
-            - GHCR 镜像：`${{ env.IMAGE }}:${{ needs.build.outputs.version }}`
+            - 架构：nginx(web) + FastAPI(api) 双容器，docker compose 编排
+            - GHCR 镜像：`${{ env.IMAGE_API }}:${{ needs.build.outputs.version }}` / `${{ env.IMAGE_WEB }}:${{ needs.build.outputs.version }}`
             - 触发：${{ github.event_name }} / ${{ github.ref_name }}
-            - 自动部署到 `103.236.82.117:51953`（服务器本地构建，Docker 运行）
+            - 自动部署到 `103.236.82.117:51953`（服务器本地构建，docker compose 运行）
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   deploy:
-    name: SSH 部署到服务器（本地构建）
+    name: SSH 部署到服务器（本地构建 compose 双容器）
     needs: [build, release]
     runs-on: ubuntu-latest
     steps:
@@ -101,10 +117,11 @@ jobs:
             echo "tag=${{ needs.build.outputs.version }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: SSH 部署（下载源码 → 本地构建 → 切流 → 健康检查 → 回滚）
+      - name: SSH 部署（下载源码 → compose 本地构建 → 切流 → 健康检查 → 回滚）
         uses: appleboy/ssh-action@v1.2.0
         env:
-          IMAGE: ${{ env.IMAGE }}
+          IMAGE_API: ${{ env.IMAGE_API }}
+          IMAGE_WEB: ${{ env.IMAGE_WEB }}
           REPO: ${{ env.REPO }}
           TAG: ${{ steps.target.outputs.tag }}
         with:
@@ -114,12 +131,10 @@ jobs:
           key: ${{ secrets.DEPLOY_KEY }}
           command_timeout: 30m
           script_stop: true
-          envs: IMAGE,REPO,TAG
+          envs: IMAGE_API,IMAGE_WEB,REPO,TAG
           script: |
             set -euo pipefail
             ROOT=/opt/aws-quiz
-            NAME=aws-quiz
-            PORT=80
             DATA="$ROOT/data"
             CURRENT="$ROOT/current"
             PREVIOUS="$ROOT/previous"
@@ -130,7 +145,13 @@ jobs:
 
             OLD_TAG=""
             [ -f "$CURRENT" ] && OLD_TAG="$(tr -d '\n' < "$CURRENT")"
-            log "部署开始 tag=$TAG previous=$OLD_TAG (本地构建模式)"
+            log "部署开始 tag=$TAG previous=$OLD_TAG (compose 本地构建)"
+
+            # 0) 迁移旧单容器
+            if docker ps -a --format '{{.Names}}' | grep -qx 'aws-quiz'; then
+              log "移除旧单容器 aws-quiz（数据卷保留）"
+              docker rm -f aws-quiz >/dev/null 2>&1 || true
+            fi
 
             # 1) 下载指定 tag 源码
             SRC_DIR="$SRCROOT/$TAG"
@@ -142,52 +163,55 @@ jobs:
             tar -xzf "$SRCROOT/${TAG}.tar.gz" -C "$SRC_DIR" --strip-components=1
             log "源码就绪: $SRC_DIR"
 
-            # 2) 本地构建镜像（基础镜像走国内加速器）
-            log "本地 docker build 开始..."
-            docker build -t "$IMAGE:$TAG" "$SRC_DIR" || { log "BUILD FAILED"; exit 1; }
-            log "镜像构建成功: $IMAGE:$TAG"
+            # 2) 本地构建双镜像
+            log "本地 compose build 开始..."
+            IMAGE_API="$IMAGE_API" IMAGE_WEB="$IMAGE_WEB" TAG="$TAG" DATA_DIR="$DATA" \
+              docker compose -p aws-quiz -f "$SRC_DIR/docker-compose.yml" build || { log "BUILD FAILED"; exit 1; }
+            log "镜像构建成功 api=$IMAGE_API:$TAG web=$IMAGE_WEB:$TAG"
 
-            # 3) 停掉占用 80 的旧正式容器，再启动新容器（短暂中断，秒级）
-            docker rm -f "${NAME}_new" >/dev/null 2>&1 || true
-            docker rm -f "$NAME" >/dev/null 2>&1 || true
-            docker run -d --name "${NAME}_new" --restart unless-stopped \
-              -p "${PORT}:80" -v "$DATA:/app/data" \
-              -e DB_PATH=/app/data/quiz.db "$IMAGE:$TAG" >/dev/null
-            log "新容器已启动 ${NAME}_new"
+            # 3) 切流
+            IMAGE_API="$IMAGE_API" IMAGE_WEB="$IMAGE_WEB" TAG="$TAG" DATA_DIR="$DATA" \
+              docker compose -p aws-quiz -f "$SRC_DIR/docker-compose.yml" up -d || {
+                log "COMPOSE UP FAILED, ROLLBACK"
+                [ -n "$OLD_TAG" ] && IMAGE_API="$IMAGE_API" IMAGE_WEB="$IMAGE_WEB" TAG="$OLD_TAG" DATA_DIR="$DATA" \
+                  docker compose -p aws-quiz -f "$SRC_DIR/docker-compose.yml" up -d >/dev/null 2>&1 || true
+                echo "$OLD_TAG" > "$CURRENT"; exit 1; }
 
-            # 4) 健康检查（最多 60s）
+            # 4) 健康检查（web /health + api /api/meta）
             ok=0
             for i in $(seq 1 30); do
-              if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then ok=1; break; fi
+              if curl -fsS "http://127.0.0.1/health" >/dev/null 2>&1 && \
+                 curl -fsS "http://127.0.0.1/api/meta" >/dev/null 2>&1; then ok=1; break; fi
               sleep 2
             done
 
             if [ "$ok" -ne 1 ]; then
               log "HEALTH FAILED, ROLLBACK to $OLD_TAG"
-              docker rm -f "${NAME}_new" >/dev/null 2>&1 || true
-              if [ -n "$OLD_TAG" ] && docker image inspect "$IMAGE:$OLD_TAG" >/dev/null 2>&1; then
-                docker run -d --name "$NAME" --restart unless-stopped \
-                  -p "${PORT}:80" -v "$DATA:/app/data" \
-                  -e DB_PATH=/app/data/quiz.db "$IMAGE:$OLD_TAG" >/dev/null
+              IMAGE_API="$IMAGE_API" IMAGE_WEB="$IMAGE_WEB" TAG="$TAG" DATA_DIR="$DATA" \
+                docker compose -p aws-quiz -f "$SRC_DIR/docker-compose.yml" down >/dev/null 2>&1 || true
+              if [ -n "$OLD_TAG" ] && \
+                 docker image inspect "$IMAGE_WEB:$OLD_TAG" >/dev/null 2>&1 && \
+                 docker image inspect "$IMAGE_API:$OLD_TAG" >/dev/null 2>&1; then
+                IMAGE_API="$IMAGE_API" IMAGE_WEB="$IMAGE_WEB" TAG="$OLD_TAG" DATA_DIR="$DATA" \
+                  docker compose -p aws-quiz -f "$SRC_DIR/docker-compose.yml" up -d >/dev/null 2>&1
                 log "ROLLED BACK to $OLD_TAG"
+                echo "$OLD_TAG" > "$CURRENT"
+              else
+                : > "$CURRENT"
               fi
-              echo "$OLD_TAG" > "$CURRENT"
               exit 1
             fi
 
-            # 5) 切流
-            docker rm -f "$NAME" >/dev/null 2>&1 || true
-            docker rename "${NAME}_new" "$NAME"
+            # 5) 记录状态 + 清理
             echo "$TAG" > "$CURRENT"
             [ -n "$OLD_TAG" ] && echo "$OLD_TAG" > "$PREVIOUS" || : > "$PREVIOUS"
-
-            # 6) 清理（保留最近 3 份源码）
             ls -1dt "$SRCROOT"/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
             docker image prune -f >/dev/null 2>&1 || true
-            log "DEPLOY SUCCESS $TAG on port $PORT (rollback target=$OLD_TAG)"
-            curl -fsS "http://127.0.0.1:${PORT}/health"
+            log "DEPLOY SUCCESS $TAG (compose 双容器), rollback target=$OLD_TAG"
+            curl -fsS "http://127.0.0.1/health"; echo
+            curl -fsS "http://127.0.0.1/api/meta"; echo
 
-      - name: 部署后外网验证
+      - name: 部署后验证
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.DEPLOY_HOST }}
@@ -195,7 +219,12 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_KEY }}
           script: |
-            echo "外网健康检查:"
+            echo "容器状态:"
+            docker ps --format '{{.Names}}  {{.Status}}  {{.Ports}}' | grep aws-quiz || docker ps
+            echo "版本: $(cat /opt/aws-quiz/current 2>/dev/null)"
+            echo "健康检查:"
             curl -fsS http://127.0.0.1/health && echo
             echo "题库统计:"
             curl -fsS http://127.0.0.1/api/meta && echo
+            echo "考域列表:"
+            curl -fsS http://127.0.0.1/api/domains && echo
