@@ -1,0 +1,182 @@
+name: Build, Release & Deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      rollback_tag:
+        description: '手动回滚/指定版本 tag（留空则常规部署）'
+        required: false
+        type: string
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+permissions:
+  contents: write      # 创建 Release / tag
+  packages: write      # 推 GHCR 镜像
+
+jobs:
+  build:
+    name: 构建镜像并推送 GHCR
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 计算版本号
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            V="${GITHUB_REF#refs/tags/}"
+          else
+            V="v1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=${V}" >> "$GITHUB_OUTPUT"
+          echo "版本号: ${V}"
+
+      - name: 构建并推送镜像（多 tag）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    name: 生成 GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 创建 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build.outputs.version }}
+          name: Release ${{ needs.build.outputs.version }}
+          generate_release_notes: true
+          body: |
+            ## AWS CLF-C02 刷题系统 ${{ needs.build.outputs.version }}
+            - 镜像：`${{ env.IMAGE }}:${{ needs.build.outputs.version }}`
+            - 触发：${{ github.event_name }} / ${{ github.ref_name }}
+            - 自动部署到 `103.236.82.117:51953`（Docker）
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  deploy:
+    name: SSH 部署到服务器
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 确定部署 tag
+        id: target
+        run: |
+          if [ -n "${{ inputs.rollback_tag }}" ]; then
+            echo "tag=${{ inputs.rollback_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ needs.build.outputs.version }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 配置 SSH 私钥
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${{ secrets.DEPLOY_PORT }}" "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: 远程部署（含健康检查与自动回滚）
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          TAG: ${{ steps.target.outputs.tag }}
+          IMAGE: ${{ env.IMAGE }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=no \
+            -p "$DEPLOY_PORT" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "IMAGE='${IMAGE}' bash -s -- '${TAG}'" <<'REMOTE'
+            set -euo pipefail
+            TAG="$1"
+            IMAGE="${IMAGE:-ghcr.io/skybiubiu/aws-clf-c02-quiz}"
+            ROOT=/opt/aws-quiz
+            NAME=aws-quiz
+            DATA="$ROOT/data"
+            CURRENT="$ROOT/current"
+            PREVIOUS="$ROOT/previous"
+            LOG="$ROOT/deploy.log"
+            PORT=80
+            mkdir -p "$DATA"
+            log(){ echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
+
+            OLD_TAG=""
+            [ -f "$CURRENT" ] && OLD_TAG="$(tr -d '\n' < "$CURRENT")"
+            log "部署开始 target=$TAG previous=$OLD_TAG"
+
+            docker pull "$IMAGE:$TAG" || { log "PULL FAILED"; exit 1; }
+
+            docker rm -f "${NAME}_new" >/dev/null 2>&1 || true
+            docker run -d --name "${NAME}_new" --restart unless-stopped \
+              -p "${PORT}:80" -v "$DATA:/app/data" \
+              -e DB_PATH=/app/data/quiz.db "$IMAGE:$TAG" >/dev/null
+
+            ok=0
+            for i in $(seq 1 15); do
+              if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then ok=1; break; fi
+              sleep 2
+            done
+
+            if [ "$ok" -ne 1 ]; then
+              log "HEALTH FAILED, ROLLBACK"
+              docker rm -f "${NAME}_new" >/dev/null 2>&1 || true
+              if [ -n "$OLD_TAG" ] && docker image inspect "$IMAGE:$OLD_TAG" >/dev/null 2>&1; then
+                docker run -d --name "$NAME" --restart unless-stopped \
+                  -p "${PORT}:80" -v "$DATA:/app/data" \
+                  -e DB_PATH=/app/data/quiz.db "$IMAGE:$OLD_TAG" >/dev/null
+                log "ROLLED BACK to $OLD_TAG"
+              fi
+              echo "$OLD_TAG" > "$CURRENT"
+              exit 1
+            fi
+
+            docker rm -f "$NAME" >/dev/null 2>&1 || true
+            docker rename "${NAME}_new" "$NAME"
+            echo "$TAG" > "$CURRENT"
+            [ -n "$OLD_TAG" ] && echo "$OLD_TAG" > "$PREVIOUS" || : > "$PREVIOUS"
+            docker image prune -f >/dev/null 2>&1 || true
+            log "DEPLOY SUCCESS $TAG on port $PORT (rollback target=$OLD_TAG)"
+            curl -fsS "http://127.0.0.1:${PORT}/health"
+          REMOTE
+
+      - name: 部署后验证（外网）
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          echo "等待外部端口就绪..."
+          for i in $(seq 1 20); do
+            if curl -fsS "http://${DEPLOY_HOST}/health" >/dev/null 2>&1; then
+              echo "外网健康检查通过"
+              curl -fsS "http://${DEPLOY_HOST}/api/meta"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "警告: 外网健康检查未通过（可能防火墙/安全组未放行 80）"
