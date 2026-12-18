@@ -50,8 +50,9 @@ if ! docker build -t "$IMAGE:$TAG" "$SRC_DIR"; then
 fi
 log "镜像构建成功: $IMAGE:$TAG"
 
-# 3) 启动新容器（临时名）
+# 3) 停掉占用 80 的旧正式容器，再启动新容器（短暂中断，秒级）
 docker rm -f "${NAME}_new" >/dev/null 2>&1 || true
+docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "${NAME}_new" \
   --restart unless-stopped \
   -p "${PORT}:80" \
