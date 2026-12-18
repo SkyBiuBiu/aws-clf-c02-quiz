@@ -2,12 +2,12 @@
   <div>
     <section class="hero small">
       <h1>答题记录</h1>
-      <p>基于浏览器匿名设备 ID 记录 · 仅本机可见 · 支持单条 / 批量 / 按类型清空</p>
+      <p>基于浏览器匿名设备 ID 记录 · 仅本机可见 · 支持单条删除、批量删除及按类型清空</p>
       <div class="stat-row">
         <div class="stat"><b>{{ stats.total || 0 }}</b><span>累计作答</span></div>
-        <div class="stat"><b>{{ stats.unique || 0 }}</b><span>已练题目</span></div>
+        <div class="stat"><b>{{ stats.unique || 0 }}</b><span>已练题数</span></div>
         <div class="stat"><b>{{ stats.rate ?? '—' }}%</b><span>正确率</span></div>
-        <div class="stat"><b>{{ stats.correct || 0 }}</b><span>答对次数</span></div>
+        <div class="stat"><b>{{ stats.correct || 0 }}</b><span>正确次数</span></div>
       </div>
     </section>
 
@@ -21,15 +21,15 @@
           </a-select>
           <a-select v-model="filterResult" size="small" style="width: 110px" @change="reload(1)">
             <a-option value="">全部结果</a-option>
-            <a-option value="1">仅答对</a-option>
-            <a-option value="0">仅答错</a-option>
+            <a-option value="1">仅正确</a-option>
+            <a-option value="0">仅错误</a-option>
           </a-select>
           <a-button size="small" status="danger" :disabled="!selectedIds.length" @click="delSelected">
-            删除选中{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}
+            删除所选{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}
           </a-button>
         </div>
         <div class="rec-clear">
-          <a-select v-model="clearScope" size="small" style="width: 140px">
+          <a-select v-model="clearScope" size="small" style="width: 196px">
             <a-option value="practice">仅练习记录</a-option>
             <a-option value="exam">仅考试记录</a-option>
             <a-option value="all">全部记录（含考试历史）</a-option>
@@ -40,14 +40,14 @@
 
       <div v-if="loading" class="loading">加载中…</div>
       <div v-else>
-        <div class="table-wrap">
+        <div v-if="items.length" class="table-wrap">
           <table class="rec-table">
             <thead>
               <tr>
                 <th class="col-check">
                   <a-checkbox :model-value="allChecked" :indeterminate="someChecked" @change="toggleAll" />
                 </th>
-                <th>题号</th><th>模式</th><th>你的答案</th><th>正确答案</th><th>结果</th><th>时间</th><th></th>
+                <th>题号</th><th>模式</th><th>作答答案</th><th>正确答案</th><th>结果</th><th>时间</th><th></th>
               </tr>
             </thead>
             <tbody>
@@ -95,8 +95,8 @@ const size = 20
 const filterMode = ref('')
 const filterResult = ref('')
 const selectedIds = ref([])
-// 默认「仅练习记录」：误触代价最小（不连带清考试历史与已掌握标记）
-const clearScope = ref('practice')
+// 默认「全部记录（含考试历史）」；点击清空前仍会弹确认框并写明影响范围
+const clearScope = ref('all')
 const loading = ref(true)
 const clearing = ref(false)
 
@@ -163,8 +163,8 @@ async function doDelete(ids) {
 
 function delOne(rec) {
   Modal.confirm({
-    title: `删除 #${rec.seq} 这条答题记录？`,
-    content: '删除后该题将按剩余记录重新判定答题状态（错题本、统计与题库状态会同步变化）。',
+    title: `删除 #${rec.seq} 的答题记录？`,
+    content: '删除后，该题将依据剩余记录重新判定作答状态，错题本、统计与题库状态将同步更新。',
     okText: '删除', cancelText: '取消',
     okButtonProps: { status: 'danger' },
     onOk: () => doDelete([rec.id]),
@@ -176,7 +176,7 @@ function delSelected() {
   if (!ids.length) return
   Modal.confirm({
     title: `删除选中的 ${ids.length} 条答题记录？`,
-    content: '删除后错题本、统计与题库状态会同步变化。',
+    content: '删除后，错题本、统计与题库状态将同步更新。',
     okText: '删除', cancelText: '取消',
     okButtonProps: { status: 'danger' },
     onOk: () => doDelete(ids),
@@ -199,7 +199,7 @@ async function clearRecords() {
   finally { clearing.value = false }
 
   const scope = clearScope.value
-  if (!counts.all) { Message.info('当前没有答题记录'); return }
+  if (!counts.all) { Message.info('当前暂无答题记录'); return }
   const map = {
     all: {
       t: '清空全部记录？',
@@ -207,15 +207,15 @@ async function clearRecords() {
     },
     exam: {
       t: '清空全部考试记录？',
-      c: `将删除 ${counts.exam} 条考试模式产生的答题记录（历史考试成绩单仍保留），错题本会相应减少。`,
+      c: `将删除 ${counts.exam} 条考试模式产生的答题记录（历史考试成绩单仍保留），错题本内容将相应减少。`,
     },
     practice: {
       t: '清空全部练习记录？',
-      c: `将删除 ${counts.practice} 条练习模式产生的答题记录，错题本会相应减少。`,
+      c: `将删除 ${counts.practice} 条练习模式产生的答题记录，错题本内容将相应减少。`,
     },
   }[scope]
-  if (scope === 'exam' && !counts.exam) { Message.info('当前没有考试记录'); return }
-  if (scope === 'practice' && !counts.practice) { Message.info('当前没有练习记录'); return }
+  if (scope === 'exam' && !counts.exam) { Message.info('当前暂无考试记录'); return }
+  if (scope === 'practice' && !counts.practice) { Message.info('当前暂无练习记录'); return }
   Modal.confirm({
     title: map.t, content: map.c,
     okText: '清空', cancelText: '取消',

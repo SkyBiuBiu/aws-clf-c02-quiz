@@ -1,6 +1,6 @@
-# AWS CLF-C02 刷题系统
+# AWS CLF-C02 在线备考系统
 
-基于 AWS Certified Cloud Practitioner (CLF-C02) 中文题库的在线刷题网站，收录 **719 道题**（632 单选 + 87 多选），术语已修正为官方英文名。前后端分离架构：Vue 3 静态前端由 nginx 托管并反向代理 API，FastAPI 提供纯 API 服务，docker compose 编排，SQLite 持久化答题数据。
+基于 AWS Certified Cloud Practitioner (CLF-C02) 中文题库的在线备考网站，收录 **719 道题**（632 单选 + 87 多选），术语已修正为官方英文名。前后端分离架构：Vue 3 静态前端由 nginx 托管并反向代理 API，FastAPI 提供纯 API 服务，docker compose 编排，SQLite 持久化答题数据。
 
 ## 功能
 
@@ -13,7 +13,7 @@
   - 答题辅助：标记本题（答题卡紫点）、键盘快捷键（A–E / 1–5 选择、← → 切题、Enter 下一题/确认、M 标记）；退出时可三选一：按当前作答交卷 / 放弃并退出（试卷作废不计成绩）/ 继续答题
   - 左侧粘性答题卡（全量题按每 50 题分段折叠）、限时倒计时到点自动交卷、刷新不回血（服务端绝对时间）；未交卷试卷刷新/关闭后可恢复继续作答，恢复后已判分的练习题自动回填对错
   - 成绩单（得分、用时、通过判定 ≥70%）、逐题回顾（仅看错题）、考试历史（分页、可删除单次或清空，连带清理其答题记录；未交卷/已放弃试卷不进历史）
-- **错题本**：自动归集最近一次答错的题，答对自动移出；按考域筛选、一键重练（练习模式，覆盖未完成试卷前会确认）、标记已掌握（15 秒内可撤销）
+- **错题本**：自动归集最近一次作答错误的题目，回答正确后自动移出；按考试领域筛选、一键重练（练习模式，覆盖未完成试卷前会确认）、标记已掌握（15 秒内可撤销）、清空错题本（按当前筛选范围标记为已掌握，不删除答题记录，15 秒内可撤销）
 - **题库**：分页 / 关键词 / 状态 / 考域筛选同步到 URL（进详情返回不丢页码与筛选）；题目详情与练习模式交互一致（单选点选即判、多选确认、就地解析），支持「下一题」连续刷题
 - **答题记录**：历史列表与正确率统计，按模式 / 结果筛选、勾选批量删除、按类型清空（默认仅练习记录，清空前展示实际条数），按匿名设备 ID 隔离
 - **界面**：Arco Design Vue 组件库 + 桌面 / 移动响应式布局
@@ -116,7 +116,9 @@ curl http://127.0.0.1/health
 | GET | `/api/exams/{exam_id}?device_id` | 考试详情（未交卷返回 400） |
 | DELETE | `/api/exams/{exam_id}?device_id` | 删除单次考试（连带其答题记录；也可作废未交卷试卷） |
 | POST | `/api/exams/clear` | 清空考试历史 `{device_id}` |
-| GET | `/api/wrong?device_id&domain&page&size` | 错题本（支持考域筛选） |
+| GET | `/api/wrong?device_id&domain&page&size` | 错题本（支持考试领域筛选） |
+| POST | `/api/wrong/clear` | 清空错题本 `{device_id, domain?}`（标记为已掌握，不删记录） |
+| POST | `/api/wrong/restore` | 撤销清空 `{device_id, seqs}` |
 | POST | `/api/wrong/master` | 标记已掌握 |
 | POST | `/api/wrong/unmaster` | 取消掌握 |
 | GET | `/api/records?device_id&page&size&mode&result` | 答题记录 |

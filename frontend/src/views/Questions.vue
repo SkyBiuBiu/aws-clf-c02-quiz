@@ -2,7 +2,7 @@
   <div>
     <section class="hero">
       <h1>AWS CLF-C02 认证题库</h1>
-      <p>719 道题 · Cloud Practitioner · 支持单选 / 多选 · 官方术语修正版</p>
+      <p>719 道题 · Cloud Practitioner · 含单选题与多选题 · 术语修正版</p>
       <div class="stat-row">
         <div class="stat"><b>{{ meta.total || '—' }}</b><span>总题数</span></div>
         <div class="stat"><b>{{ meta.single || '—' }}</b><span>单选题</span></div>
@@ -12,19 +12,19 @@
 
     <section class="panel">
       <div class="filters">
-        <a-input v-model="keyword" placeholder="搜索题干关键词…" allow-clear style="flex: 1; min-width: 200px"
+        <a-input v-model="keyword" placeholder="搜索题干关键词" allow-clear style="flex: 1; min-width: 200px"
                  @press-enter="reload(1)" />
         <a-select v-model="status" style="width: 130px" @change="reload(1)">
           <a-option value="">全部状态</a-option>
           <a-option value="unanswered">未作答</a-option>
-          <a-option value="correct">已答对</a-option>
-          <a-option value="wrong">已答错</a-option>
+          <a-option value="correct">已作答正确</a-option>
+          <a-option value="wrong">已作答错误</a-option>
         </a-select>
         <a-select v-model="domain" style="width: 250px" @change="reload(1)">
-          <a-option value="">全部考域</a-option>
+          <a-option value="">全部考试领域</a-option>
           <a-option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</a-option>
         </a-select>
-        <a-button type="primary" @click="reload(1)">筛选</a-button>
+        <a-button type="primary" @click="reload(1)">查询</a-button>
       </div>
 
       <div v-if="loading" class="loading">加载中…</div>
@@ -36,13 +36,13 @@
               <span class="q-stem">{{ q.stem }}</span>
               <span class="badge domain-badge">{{ q.domain }}</span>
               <span class="badge" :class="q.multi ? 'multi' : 'single'">{{ q.multi ? '多选' : '单选' }}</span>
-              <span v-if="q.status === 'correct'" class="dot ok" title="已答对">●</span>
-              <span v-else-if="q.status === 'wrong'" class="dot bad" title="已答错">●</span>
+              <span v-if="q.status === 'correct'" class="dot ok" title="已作答正确">●</span>
+              <span v-else-if="q.status === 'wrong'" class="dot bad" title="已作答错误">●</span>
               <span class="arrow">›</span>
             </router-link>
           </li>
         </ul>
-        <div v-if="!items.length" class="empty">没有匹配的题目</div>
+        <div v-if="!items.length" class="empty">暂无符合条件的题目</div>
 
         <div class="pager">
           <a-button size="small" :disabled="page <= 1" @click="reload(page - 1)">上一页</a-button>

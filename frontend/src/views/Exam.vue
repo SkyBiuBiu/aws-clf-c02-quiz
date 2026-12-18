@@ -5,7 +5,7 @@
       <section class="hero exam-hero">
         <div class="hero-main">
           <h1>模拟考试</h1>
-          <p>真实考试规格 65 题 · 90 分钟 · ≥70% 通过；也支持自定义题量、考域、顺序 / 乱序与练习模式</p>
+          <p>标准考试规格：65 题 · 90 分钟 · 70% 合格。支持自定义题量、考试领域、出题顺序及练习模式。</p>
         </div>
         <div class="hero-stats">
           <div class="stat"><b>{{ stats.exams ?? 0 }}</b><span>已完成考试</span></div>
@@ -17,29 +17,29 @@
       <!-- 未完成试卷恢复 -->
       <section v-if="resume" class="resume-bar">
         <div class="resume-info">
-          <b>检测到未完成的试卷</b>
-          <span>{{ resume.mode === 'exam' ? '考试模式' : '练习模式' }} · 已答 {{ resume.answered || 0 }} / {{ resume.total }}
-            <template v-if="resumeExpired"> · 已超时，继续将自动交卷</template></span>
+          <b>存在未完成的试卷</b>
+          <span>{{ resume.mode === 'exam' ? '考试模式' : '练习模式' }} · 已作答 {{ resume.answered || 0 }} / {{ resume.total }}
+            <template v-if="resumeExpired"> · 已超时，继续作答后将自动提交试卷</template></span>
         </div>
         <div class="resume-actions">
           <a-button type="primary" size="small" :disabled="starting" @click="resumeExam">继续答题</a-button>
-          <a-button size="small" :disabled="starting" @click="discardResume">放弃</a-button>
+          <a-button size="small" :disabled="starting" @click="discardResume">放弃试卷</a-button>
         </div>
       </section>
 
       <!-- 快捷开始 -->
       <section class="quick-row">
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('real')">
-          <span class="quick-title">真实考试</span>
-          <span class="quick-desc">65 题 · 90 分钟 · 考试模式 · 乱序</span>
+          <span class="quick-title">全真模拟</span>
+          <span class="quick-desc">65 题 · 90 分钟 · 考试模式 · 随机出题</span>
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('seq')">
-          <span class="quick-title">顺序刷题</span>
-          <span class="quick-desc">全量 719 题 · 不限时 · 练习模式 · 按题号顺序</span>
+          <span class="quick-title">顺序练习</span>
+          <span class="quick-desc">719 题 · 不限时 · 练习模式 · 按题号顺序</span>
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('sprint')">
-          <span class="quick-title">快速练手</span>
-          <span class="quick-desc">20 题 · 不限时 · 练习模式 · 乱序</span>
+          <span class="quick-title">快速练习</span>
+          <span class="quick-desc">20 题 · 不限时 · 练习模式 · 随机出题</span>
         </button>
       </section>
 
@@ -49,27 +49,27 @@
           <div class="cfg-item">
             <label>题目数量</label>
             <a-select v-model="cfg.count">
-              <a-option :value="0">全量（{{ meta.total || 719 }} 题）</a-option>
+              <a-option :value="0">全部（{{ meta.total || 719 }} 题）</a-option>
               <a-option :value="20">20 题</a-option>
               <a-option :value="50">50 题</a-option>
-              <a-option :value="65">65 题（真实考试题量）</a-option>
+              <a-option :value="65">65 题（标准考试题量）</a-option>
               <a-option :value="100">100 题</a-option>
-              <a-option :value="-1">自定义…</a-option>
+              <a-option :value="-1">自定义题数</a-option>
             </a-select>
-            <a-input-number v-if="cfg.count === -1" v-model="cfg.custom" :min="1" :max="meta.total || 719" :precision="0" placeholder="输入题数" />
+            <a-input-number v-if="cfg.count === -1" v-model="cfg.custom" :min="1" :max="meta.total || 719" :precision="0" placeholder="请输入题数" />
           </div>
           <div class="cfg-item">
             <label>题目范围</label>
             <a-select v-model="cfg.only">
               <a-option value="all">全部题目</a-option>
-              <a-option value="unanswered">仅未做过</a-option>
-              <a-option value="wrong">仅做错过（未掌握）</a-option>
+              <a-option value="unanswered">仅未作答题目</a-option>
+              <a-option value="wrong">仅错题（未掌握）</a-option>
             </a-select>
           </div>
           <div class="cfg-item">
-            <label>考域</label>
+            <label>考试领域</label>
             <a-select v-model="cfg.domain">
-              <a-option value="">全部考域</a-option>
+              <a-option value="">全部考试领域</a-option>
               <a-option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}（{{ d.count }}）</a-option>
             </a-select>
           </div>
@@ -79,22 +79,22 @@
               <a-option :value="0">不限时</a-option>
               <a-option :value="30">30 分钟</a-option>
               <a-option :value="60">60 分钟</a-option>
-              <a-option :value="90">90 分钟（真实考试时长）</a-option>
-              <a-option :value="-1">自定义…</a-option>
+              <a-option :value="90">90 分钟（标准考试时长）</a-option>
+              <a-option :value="-1">自定义时长</a-option>
             </a-select>
-            <a-input-number v-if="cfg.limit_min === -1" v-model="cfg.customMin" :min="1" :precision="0" placeholder="分钟" />
+            <a-input-number v-if="cfg.limit_min === -1" v-model="cfg.customMin" :min="1" :precision="0" placeholder="请输入分钟数" />
           </div>
           <div class="cfg-item">
             <label>模式</label>
             <a-select v-model="cfg.mode">
-              <a-option value="exam">考试模式（交卷后统一出分）</a-option>
-              <a-option value="practice">练习模式（每题即反馈）</a-option>
+              <a-option value="exam">考试模式（提交试卷后统一评分）</a-option>
+              <a-option value="practice">练习模式（逐题即时反馈）</a-option>
             </a-select>
           </div>
           <div class="cfg-item">
             <label>出题顺序</label>
             <a-select v-model="cfg.order">
-              <a-option value="random">乱序（随机抽题）</a-option>
+              <a-option value="random">随机（随机抽题）</a-option>
               <a-option value="seq">顺序（按题号 1 → {{ meta.total || 719 }}）</a-option>
             </a-select>
           </div>
@@ -107,7 +107,7 @@
           <a-button type="primary" size="large" :loading="starting" :disabled="starting" @click="startExam()">
             {{ cfg.mode === 'exam' ? '开始考试' : '开始练习' }}
           </a-button>
-          <span class="hint">{{ effectiveCount }} 题 · {{ cfg.limit_min === 0 ? '不限时' : effectiveMin + ' 分钟' }} · {{ cfg.order === 'seq' ? '顺序出题' : '乱序出题' }} · {{ onlyLabel }}</span>
+          <span class="hint">{{ effectiveCount }} 题 · {{ cfg.limit_min === 0 ? '不限时' : effectiveMin + ' 分钟' }} · {{ cfg.order === 'seq' ? '顺序出题' : '随机出题' }} · {{ onlyLabel }}</span>
         </div>
         <div v-if="setupErr" class="err">{{ setupErr }}</div>
       </section>
@@ -115,9 +115,9 @@
       <section class="panel">
         <div class="filter-line">
           <h3 class="panel-title" style="margin:0">历史考试 <span class="hint">共 {{ historyTotal }} 次</span></h3>
-          <a-button v-if="historyTotal" size="small" status="danger" :disabled="starting" @click="clearHistory">清空全部</a-button>
+          <a-button v-if="historyTotal" size="small" status="danger" :disabled="starting" @click="clearHistory">清空历史</a-button>
         </div>
-        <div v-if="!history.length" class="empty">还没有考试记录</div>
+        <div v-if="!history.length" class="empty">暂无历史考试记录</div>
         <template v-else>
           <div class="table-wrap">
             <table class="rec-table history-table">
@@ -163,7 +163,7 @@
           <div class="score-num">{{ result.rate }}<small>%</small></div>
           <div class="score-label">
             <b>{{ result.passed ? '✓ 通过' : '✗ 未通过' }}</b>
-            <span>答对 {{ result.correct }} / {{ result.total }} 题（≥70% 通过）</span>
+            <span>回答正确 {{ result.correct }} / {{ result.total }} 题（正确率 ≥ 70% 为合格）</span>
           </div>
         </div>
         <div class="score-meta">
@@ -178,14 +178,14 @@
           <h3 class="panel-title" style="margin:0">答题回顾</h3>
           <div class="review-filter">
             <a-button size="small" :type="reviewFilter === '' ? 'primary' : 'secondary'" @click="reviewFilter = ''">全部</a-button>
-            <a-button size="small" :type="reviewFilter === 'wrong' ? 'primary' : 'secondary'" @click="reviewFilter = 'wrong'">仅看错题</a-button>
+            <a-button size="small" :type="reviewFilter === 'wrong' ? 'primary' : 'secondary'" @click="reviewFilter = 'wrong'">仅错题</a-button>
           </div>
         </div>
         <div v-for="r in filteredResults" :key="r.seq" class="review-item" :class="r.correct ? 'right' : 'wrong'">
           <div class="review-head">
             <span class="q-no">#{{ r.seq }}</span>
             <b :class="r.correct ? 'ok' : 'bad'">{{ r.correct ? '✓ 正确' : '✗ 错误' }}</b>
-            <span>你的答案 <b :class="r.correct ? 'ok' : 'bad'">{{ fmtAns(r.user_answer) }}</b></span>
+            <span>作答答案 <b :class="r.correct ? 'ok' : 'bad'">{{ fmtAns(r.user_answer) }}</b></span>
             <span>正确答案 <b class="answer">{{ fmtAns(r.correct_answer) }}</b></span>
           </div>
           <p class="stem small">{{ r.stem }}</p>
@@ -197,12 +197,12 @@
           </ul>
           <ExplainBox :text="r.explain || '原始资料未提供解析'" :tone="r.correct ? 'ok' : 'bad'" />
         </div>
-        <div v-if="!filteredResults.length" class="empty">没有符合条件的题目</div>
+        <div v-if="!filteredResults.length" class="empty">暂无符合条件的题目</div>
       </section>
 
       <div class="actions center">
         <a-button type="primary" size="large" @click="backToSetup">返回首页</a-button>
-        <a-button size="large" @click="router.push('/wrong')">去错题本</a-button>
+        <a-button size="large" @click="router.push('/wrong')">查看错题本</a-button>
       </div>
     </template>
   </div>
@@ -246,15 +246,15 @@ const resumeExpired = ref(false)
 const rawCount = computed(() => cfg.value.count === -1 ? (cfg.value.custom || 0) : cfg.value.count)
 const effectiveCount = computed(() => rawCount.value || meta.value.total || 719)
 const effectiveMin = computed(() => cfg.value.limit_min === -1 ? (cfg.value.customMin || 0) : cfg.value.limit_min)
-const onlyLabel = computed(() => ({ all: '全部题目', unanswered: '仅未做过', wrong: '仅错题' })[cfg.value.only] || '全部题目')
+const onlyLabel = computed(() => ({ all: '全部题目', unanswered: '仅未作答题目', wrong: '仅错题' })[cfg.value.only] || '全部题目')
 const modeDesc = computed(() => cfg.value.mode === 'exam'
-  ? '答题时不显示对错，交卷后统一出成绩单与解析——贴近真实考试。'
-  : '单选点选即判分：答对 0.6 秒自动进下一题；答错就地展开解析；多选选完点「确认答案」才判分；不会的题可点「查看解析」（按未作答计，交卷后进错题本）。')
+  ? '答题过程中不显示正误，提交试卷后统一生成成绩单与解析，模拟真实考试环境。'
+  : '单选题选择后即时评分：回答正确将自动进入下一题，回答错误则展开解析；多选题需选择全部选项后点击「确认答案」进行评分；点击「查看解析」将按未作答计分。')
 const filteredResults = computed(() =>
   reviewFilter.value === 'wrong' ? (result.value?.results || []).filter(r => !r.correct) : (result.value?.results || []))
 const resultTitle = computed(() => {
   if (resultFromHistory.value) return '历史成绩'
-  return exam.value?.mode === 'practice' ? '练习完成' : '考试完成'
+  return exam.value?.mode === 'practice' ? '练习结果' : '考试结果'
 })
 const historyPages = computed(() => Math.max(1, Math.ceil(historyTotal.value / historySize)))
 
@@ -266,7 +266,7 @@ function fmtDur(sec) {
 function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
 function fmtScope(e) {
   const s = e.scope || ''
-  if (s === 'all') return `全量 ${e.total} 题`
+  if (s === 'all') return `全部 ${e.total} 题`
   if (s.startsWith('count=')) return `${s.slice(6)} 题`
   if (s === 'wrong') return '错题重练'
   return s
@@ -335,7 +335,7 @@ async function resumeExam() {
 function discardResume() {
   Modal.confirm({
     title: '放弃未完成的试卷？',
-    content: '已作答内容将被丢弃，本次试卷作废（不计成绩、不写答题记录）。',
+    content: '已作答内容将被清除，本次试卷作废（不计成绩，不保存答题记录）。',
     okText: '放弃', cancelText: '取消',
     okButtonProps: { status: 'danger' },
     onBeforeOk: async () => {
@@ -353,9 +353,9 @@ function discardResume() {
 
 // ===== 开始考试 =====
 const QUICK_PRESETS = {
-  real: { title: '真实考试', desc: '65 题 · 90 分钟 · 考试模式 · 乱序', preset: { count: 65, limit_min: 90, mode: 'exam', order: 'random', only: 'all', domain: '' } },
-  seq: { title: '顺序刷题', desc: '全量 719 题 · 不限时 · 练习模式 · 按题号顺序', preset: { count: 0, limit_min: 0, mode: 'practice', order: 'seq', only: 'all', domain: '' } },
-  sprint: { title: '快速练手', desc: '20 题 · 不限时 · 练习模式 · 乱序', preset: { count: 20, limit_min: 0, mode: 'practice', order: 'random', only: 'all', domain: '' } },
+  real: { title: '全真模拟', desc: '65 题 · 90 分钟 · 考试模式 · 随机出题', preset: { count: 65, limit_min: 90, mode: 'exam', order: 'random', only: 'all', domain: '' } },
+  seq: { title: '顺序练习', desc: '719 题 · 不限时 · 练习模式 · 按题号顺序', preset: { count: 0, limit_min: 0, mode: 'practice', order: 'seq', only: 'all', domain: '' } },
+  sprint: { title: '快速练习', desc: '20 题 · 不限时 · 练习模式 · 随机出题', preset: { count: 20, limit_min: 0, mode: 'practice', order: 'random', only: 'all', domain: '' } },
 }
 // 快捷入口统一二次确认，不直接进入刷题界面
 function quickStart(kind) {
@@ -364,7 +364,7 @@ function quickStart(kind) {
   if (!p) return
   Modal.confirm({
     title: `开始${p.title}？`,
-    content: `${p.desc}。确认后立即组卷并进入答题${p.preset.mode === 'exam' ? '，考试模式中途退出不会保存成绩' : ''}。`,
+    content: `${p.desc}。确认后将立即生成试卷并进入答题${p.preset.mode === 'exam' ? '；考试模式下中途退出将不保存成绩' : ''}。`,
     okText: '开始',
     cancelText: '取消',
     onOk: () => {
@@ -378,7 +378,7 @@ function startExam(fromConfirm = false) {
   if (fromConfirm !== true && loadActive()) {
     Modal.confirm({
       title: '放弃未完成的试卷？',
-      content: '检测到还有一份未交卷的试卷，开始新的考试将放弃它。',
+      content: '存在一份未提交的试卷，开始新的考试将放弃该试卷（原试卷作废，不计成绩）。',
       okText: '放弃并开始', cancelText: '取消',
       onOk: async () => {
         const a = loadActive()
@@ -499,8 +499,8 @@ async function viewHistory(examId) {
 
 function delHistory(e) {
   Modal.confirm({
-    title: '删除这条考试记录？',
-    content: `「${fmtScope(e)}」得分 ${e.correct ?? '-'}/${e.total}。将同时删除它产生的 ${e.total} 条答题记录，相关错题会从错题本移出。`,
+    title: '删除该次考试记录？',
+    content: `「${fmtScope(e)}」得分 ${e.correct ?? '-'}/${e.total}。删除后将同时清除该次考试产生的 ${e.total} 条答题记录，相应错题将移出错题本。`,
     okText: '删除', cancelText: '取消',
     okButtonProps: { status: 'danger' },
     onOk: async () => {
@@ -521,7 +521,7 @@ function delHistory(e) {
 function clearHistory() {
   Modal.confirm({
     title: '清空全部历史考试？',
-    content: `共 ${historyTotal.value} 次考试将全部删除，并连带删除这些考试产生的答题记录，错题本会相应减少。此操作不可恢复。`,
+    content: `共 ${historyTotal.value} 次考试记录将全部删除，并同时清除这些考试产生的答题记录，错题本内容将相应减少。此操作不可恢复。`,
     okText: '清空', cancelText: '取消',
     okButtonProps: { status: 'danger' },
     onOk: async () => {

@@ -4,7 +4,7 @@
       <header class="topbar">
         <router-link to="/" class="brand">
           <span class="logo">☁</span>
-          <span>AWS CLF-C02 刷题系统</span>
+          <span>AWS CLF-C02 备考系统</span>
         </router-link>
         <nav>
           <router-link to="/">模拟考试</router-link>
@@ -17,7 +17,7 @@
         <router-view />
       </main>
       <footer class="footer">
-        AWS CLF-C02 · 719 题 · 官方术语修正版 · 支持模拟考试 / 顺序·乱序刷题 / 错题本 · 本地匿名记录
+        AWS CLF-C02 · 719 题 · 术语修正版 · 模拟考试 / 顺序与随机练习 / 错题本 · 本地匿名记录
       </footer>
     </div>
   </a-config-provider>

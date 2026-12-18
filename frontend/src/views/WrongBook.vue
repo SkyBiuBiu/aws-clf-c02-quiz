@@ -2,7 +2,7 @@
   <div>
     <section class="hero small">
       <h1>错题本</h1>
-      <p>最近一次答错的题 · 答对后自动移出 · 可标记已掌握</p>
+      <p>收录最近一次作答错误的题目 · 回答正确后自动移出 · 可标记为已掌握</p>
       <div class="stat-row">
         <div class="stat"><b>{{ total || 0 }}</b><span>当前错题</span></div>
         <div class="stat"><b>{{ masteredCount }}</b><span>已掌握</span></div>
@@ -10,21 +10,30 @@
     </section>
 
     <section class="panel">
-      <div class="filter-line">
+      <div class="filter-line wrong-toolbar">
         <a-select v-model="domain" style="width: 260px" @change="reload(1)">
-          <a-option value="">全部考域</a-option>
+          <a-option value="">全部考试领域</a-option>
           <a-option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</a-option>
         </a-select>
-        <a-button type="primary" :disabled="!items.length || starting" :loading="starting" @click="repractice">重练本页错题</a-button>
+        <div class="toolbar-actions">
+          <a-button type="primary" :disabled="!items.length || starting" :loading="starting" @click="repractice">重练当前页错题</a-button>
+          <a-button status="danger" :disabled="!total || clearing" :loading="clearing" @click="askClearWrong">
+            清空{{ domain ? '该领域错题' : '错题本' }}
+          </a-button>
+        </div>
       </div>
 
       <div v-if="undoSeq" class="undo-bar">
-        <span>已将 #{{ undoSeq }} 标记为「已掌握」，从错题本移出</span>
+        <span>已将 #{{ undoSeq }} 标记为「已掌握」，并移出错题本</span>
         <a @click="undoMaster">撤销</a>
+      </div>
+      <div v-if="undoBatch" class="undo-bar">
+        <span>已清空 {{ undoBatch.count }} 道错题（标记为已掌握）</span>
+        <a @click="undoClear">撤销</a>
       </div>
 
       <div v-if="loading" class="loading">加载中…</div>
-      <div v-else-if="!items.length" class="empty">{{ domain ? '该考域下没有错题' : '没有错题，继续保持！' }}</div>
+      <div v-else-if="!items.length" class="empty">{{ domain ? '该考试领域暂无错题' : '暂无错题' }}</div>
       <div v-else>
         <div v-for="q in items" :key="q.seq" class="wrong-item">
           <div class="wrong-head">
@@ -36,11 +45,11 @@
           </div>
           <p class="stem small">{{ q.stem }}</p>
           <div class="ans-line">
-            <span>你的答案 <b class="bad">{{ fmtAns(q.user_answer) }}</b></span>
+            <span>作答答案 <b class="bad">{{ fmtAns(q.user_answer) }}</b></span>
             <span>正确答案 <b class="answer">{{ fmtAns(q.correct_answer) }}</b></span>
           </div>
           <div class="wrong-actions">
-            <a-button size="small" @click="$router.push('/q/' + q.seq)">去看题</a-button>
+            <a-button size="small" @click="$router.push('/q/' + q.seq)">查看题目</a-button>
             <a-button size="small" @click="master(q.seq)">标记已掌握</a-button>
           </div>
         </div>
@@ -72,8 +81,10 @@ const size = 20
 const domain = ref('')
 const loading = ref(true)
 const starting = ref(false)
+const clearing = ref(false)
 const masteredCount = ref(0)
 const undoSeq = ref(0)
+const undoBatch = ref(null)   // { count, seqs } 清空错题本后的撤销信息
 let undoTimer = null
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / size)))
 
@@ -126,6 +137,7 @@ async function master(seq) {
       body: JSON.stringify({ device_id: device, seq }),
     })
     if (!r.ok) { Message.error('操作失败，请重试'); return }
+    undoBatch.value = null
     undoSeq.value = seq
     if (undoTimer) clearTimeout(undoTimer)
     // 撤销条保留 15 秒，足够用户看清并决定是否撤销
@@ -133,6 +145,63 @@ async function master(seq) {
     await Promise.all([refreshStats(), load(page.value)])
   } catch (e) {
     Message.error('网络异常，操作失败')
+  }
+}
+
+function askClearWrong() {
+  const n = total.value
+  if (!n || clearing.value) return
+  const label = domain.value ? `该考试领域下 ${n} 道错题` : `全部 ${n} 道错题`
+  Modal.confirm({
+    title: domain.value ? '清空该考试领域错题？' : '清空错题本？',
+    content: `将把${label}标记为「已掌握」并移出错题本。答题记录与统计不受影响，15 秒内可撤销。`,
+    okText: '清空', cancelText: '取消',
+    okButtonProps: { status: 'danger' },
+    onOk: doClearWrong,
+  })
+}
+
+async function doClearWrong() {
+  if (clearing.value) return
+  clearing.value = true
+  try {
+    const r = await fetch('/api/wrong/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: device, domain: domain.value }),
+    })
+    if (!r.ok) { Message.error('清空失败，请重试'); return }
+    const d = await r.json()
+    if (!d.cleared) { Message.info('当前暂无错题'); return }
+    undoSeq.value = 0
+    undoBatch.value = { count: d.cleared, seqs: d.seqs || [] }
+    if (undoTimer) clearTimeout(undoTimer)
+    undoTimer = setTimeout(() => { undoSeq.value = 0; undoBatch.value = null }, 15000)
+    Message.success(`已清空 ${d.cleared} 道错题`)
+    await Promise.all([refreshStats(), load(1)])
+  } catch (e) {
+    Message.error('网络异常，清空失败')
+  } finally {
+    clearing.value = false
+  }
+}
+
+async function undoClear() {
+  const b = undoBatch.value
+  if (!b) return
+  undoBatch.value = null
+  if (undoTimer) { clearTimeout(undoTimer); undoTimer = null }
+  try {
+    const r = await fetch('/api/wrong/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: device, seqs: b.seqs }),
+    })
+    if (!r.ok) { Message.error('撤销失败，请重试'); return }
+    Message.success(`已恢复 ${b.count} 道错题`)
+    await Promise.all([refreshStats(), load(1)])
+  } catch (e) {
+    Message.error('网络异常，撤销失败')
   }
 }
 
@@ -184,8 +253,8 @@ function repractice() {
   if (!items.value.length || starting.value) return
   if (loadActive()) {
     Modal.confirm({
-      title: '覆盖未完成的试卷？',
-      content: '检测到还有一份未交卷的试卷，开始错题重练将放弃它（原试卷作废，不计成绩）。',
+      title: '是否覆盖未完成的试卷？',
+      content: '存在一份未提交的试卷，开始错题重练将放弃该试卷（原试卷作废，不计成绩）。',
       okText: '放弃并重练', cancelText: '取消',
       okButtonProps: { status: 'danger' },
       onOk: async () => {

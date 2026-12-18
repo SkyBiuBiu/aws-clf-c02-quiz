@@ -5,7 +5,7 @@
     </div>
     <div v-if="overflow && !expanded" class="explain-fade"></div>
     <button v-if="overflow" type="button" class="explain-toggle" @click="expanded = !expanded">
-      {{ expanded ? '收起解析 ▴' : '展开全部解析 ▾' }}
+      {{ expanded ? '收起解析 ▴' : '展开完整解析 ▾' }}
     </button>
   </div>
 </template>

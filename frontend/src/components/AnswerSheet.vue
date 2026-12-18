@@ -2,8 +2,8 @@
   <div class="sheet">
     <div class="sheet-head">
       <b>答题卡</b>
-      <span class="sheet-stat">已答 {{ answeredCount }} / {{ questions.length }}</span>
-      <button type="button" class="sheet-close" title="收起" @click="$emit('close')">✕</button>
+      <span class="sheet-stat">已作答 {{ answeredCount }} / {{ questions.length }}</span>
+      <button type="button" class="sheet-close" title="关闭答题卡" @click="$emit('close')">✕</button>
     </div>
 
     <div class="sheet-body">
@@ -12,7 +12,7 @@
           <span class="sg-arrow">{{ isOpen(gi) ? '▾' : '▸' }}</span>
           <span class="sg-range">{{ g.start + 1 }}–{{ g.end + 1 }}</span>
           <span class="sg-meta">
-            已答 {{ g.done }}
+            已作答 {{ g.done }}
             <template v-if="mode === 'practice'"> · <i class="ok">✓{{ g.right }}</i> <i class="bad">✗{{ g.wrong }}</i></template>
           </span>
         </button>
@@ -25,8 +25,8 @@
     </div>
 
     <div class="sheet-legend">
-      <span><i class="lg done"></i>已答</span>
-      <span><i class="lg"></i>未答</span>
+      <span><i class="lg done"></i>已作答</span>
+      <span><i class="lg"></i>未作答</span>
       <template v-if="mode === 'practice'">
         <span><i class="lg right"></i>正确</span>
         <span><i class="lg wrong"></i>错误</span>
@@ -36,8 +36,8 @@
     </div>
 
     <div class="sheet-actions">
-      <a-button type="primary" long :loading="submitting" @click="$emit('submit')">交卷</a-button>
-      <a-button long @click="$emit('exit')">退出</a-button>
+      <a-button type="primary" long :loading="submitting" @click="$emit('submit')">提交试卷</a-button>
+      <a-button long @click="$emit('exit')">退出答题</a-button>
     </div>
   </div>
 </template>

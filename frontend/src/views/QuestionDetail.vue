@@ -16,7 +16,7 @@
           </span>
         </div>
         <p class="stem">{{ q.stem }}</p>
-        <p v-if="q.multi" class="multi-tip">多选题 · 选出全部正确项后点「确认答案」才判分</p>
+        <p v-if="q.multi" class="multi-tip">多选题 · 请选择全部正确选项后点击「确认答案」</p>
 
         <div class="options">
           <button v-for="opt in q.options" :key="opt.label" type="button"
@@ -29,13 +29,13 @@
         </div>
 
         <div class="runner-bar">
-          <span class="hint">{{ q.multi ? '多选题：选出全部正确项后确认' : '单选题：点选即判分' }}</span>
+          <span class="hint">{{ q.multi ? '多选题：选择全部正确选项后点击「确认答案」' : '单选题：选择选项后即时评分' }}</span>
           <span class="runner-mid">
             <a-button v-if="!submitted && q.multi" type="primary"
                       :disabled="!selected.length || submitting" :loading="submitting" @click="submitAnswer">
               确认答案
             </a-button>
-            <span v-else-if="submitting" class="hint">判分中…</span>
+            <span v-else-if="submitting" class="hint">评分中…</span>
           </span>
           <a-button v-if="result && seq < maxSeq" type="outline" @click="goNext">下一题 →</a-button>
         </div>
@@ -43,15 +43,15 @@
         <!-- 判分结果：与模拟考试练习模式保持一致的就地反馈 -->
         <div v-if="result" class="inline-feedback" :class="result.correct ? 'right' : 'wrong'">
           <div class="fb-head">
-            <b :class="result.correct ? 'ok' : 'bad'">{{ result.correct ? '✓ 回答正确' : '✗ 回答错误' }}</b>
+            <b :class="result.correct ? 'ok' : 'bad'">{{ result.correct ? '回答正确' : '回答错误' }}</b>
             <span class="ans-chip">正确答案 <b class="answer">{{ fmtAns(result.correct_answer) }}</b></span>
-            <span v-if="result.user_answer" class="ans-chip">你的答案
+            <span v-if="result.user_answer" class="ans-chip">作答答案
               <b :class="result.correct ? 'ok' : 'bad'">{{ fmtAns(result.user_answer) }}</b>
             </span>
           </div>
           <ExplainBox :text="result.explain || '原始资料未提供解析'" :tone="result.correct ? 'ok' : 'bad'" />
           <div class="result-actions">
-            <a-button @click="resetAnswer">再答一次</a-button>
+            <a-button @click="resetAnswer">重新作答</a-button>
           </div>
         </div>
       </section>

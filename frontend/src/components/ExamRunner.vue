@@ -4,9 +4,9 @@
     <div class="exam-topbar">
       <div class="exam-topbar-in">
         <a-button class="sheet-toggle" size="small" @click="sheetOpen = true">
-          答题卡 {{ answeredCount }}/{{ exam.total }}
+          答题卡（{{ answeredCount }}/{{ exam.total }}）
         </a-button>
-        <a-tag :color="exam.mode === 'exam' ? 'orange' : 'blue'">
+        <a-tag class="mode-tag" :color="exam.mode === 'exam' ? 'orange' : 'blue'">
           {{ exam.mode === 'exam' ? '考试模式' : '练习模式' }}
         </a-tag>
         <div class="progress-track">
@@ -47,14 +47,14 @@
             <a-tag color="arcoblue" size="small">{{ current.domain }}</a-tag>
             <span class="q-head-spacer"></span>
             <a-button size="small" :type="isMarked ? 'primary' : 'secondary'" @click="toggleMark">
-              {{ isMarked ? '★ 已标记' : '☆ 标记' }}
+              {{ isMarked ? '★ 已标记本题' : '☆ 标记本题' }}
             </a-button>
             <a-button v-if="showExplainBtn" type="text" size="small" @click="viewExplain">查看解析</a-button>
           </div>
 
           <p class="stem">{{ current.stem }}</p>
           <p v-if="current.multi" class="multi-tip">
-            {{ exam.mode === 'practice' ? '多选题 · 选出全部正确项后点「确认答案」才判分' : '多选题 · 选出全部正确项' }}
+            {{ exam.mode === 'practice' ? '多选题 · 请选择全部正确选项后点击「确认答案」' : '多选题 · 请选择全部正确选项' }}
           </p>
 
           <div class="options">
@@ -72,7 +72,7 @@
             <div class="fb-head">
               <b :class="fb.correct ? 'ok' : 'bad'">{{ fbTitle }}</b>
               <span class="ans-chip">正确答案 <b class="answer">{{ fmtAns(fb.correct_answer) }}</b></span>
-              <span v-if="fb.user_answer" class="ans-chip">你的答案
+              <span v-if="fb.user_answer" class="ans-chip">作答答案
                 <b :class="fb.correct ? 'ok' : 'bad'">{{ fmtAns(fb.user_answer) }}</b>
               </span>
             </div>
@@ -86,12 +86,12 @@
               <a-button v-if="needConfirm" type="primary" :disabled="!selected.length || checking" :loading="checking" @click="confirmMulti">
                 确认答案
               </a-button>
-              <span v-else-if="checking" class="auto-hint judging">判分中…</span>
-              <span v-else-if="autoPending === current.seq" class="auto-hint">✓ 正确，即将进入下一题…</span>
-              <span v-else-if="finishing" class="auto-hint">全部题目已作答完成，可以交卷查看成绩</span>
+              <span v-else-if="checking" class="auto-hint judging">评分中…</span>
+              <span v-else-if="autoPending === current.seq" class="auto-hint">回答正确，即将进入下一题…</span>
+              <span v-else-if="finishing" class="auto-hint">全部题目已作答，可提交试卷查看成绩</span>
             </span>
             <a-button v-if="idx < exam.total - 1" type="outline" @click="nextQ">下一题 →</a-button>
-            <a-button v-else type="primary" :loading="submitting" @click="askSubmit">交卷</a-button>
+            <a-button v-else type="primary" :loading="submitting" @click="askSubmit">提交试卷</a-button>
           </div>
         </section>
 
@@ -99,11 +99,11 @@
           <template v-if="exam.mode === 'practice'">
             <label class="switch-line">
               <a-switch v-model="autoNext" size="small" @change="onAutoNextChange" />
-              <span>答对自动进入下一题</span>
+              <span>回答正确后自动进入下一题</span>
             </label>
-            <span class="hint">答错不自动跳，就地展开解析；不会的题可直接点「查看解析」</span>
+            <span class="hint">回答错误后停留本题并展开解析；可点击「查看解析」查看答案与解析</span>
           </template>
-          <span class="hint shortcut-hint">快捷键：A–E / 1–5 选择 · ← → 切题 · Enter 下一题 · M 标记</span>
+          <span class="hint shortcut-hint">快捷键：A–E / 1–5 选择 · ← → 切换题目 · Enter 下一题 · M 标记</span>
         </div>
       </div>
     </div>
@@ -112,9 +112,9 @@
     <div v-if="exitOpen" class="exit-mask" @click.self="exitOpen = false">
       <div class="exit-dialog">
         <h4>退出本次{{ exam.mode === 'exam' ? '考试' : '练习' }}？</h4>
-        <p>已答 {{ answeredCount }} / {{ exam.total }} 题。可以按当前作答直接交卷保存成绩；也可以放弃——本次试卷将作废，不计成绩、不写答题记录。</p>
+        <p>已作答 {{ answeredCount }} / {{ exam.total }} 题。可选择按当前作答提交试卷并保存成绩，或放弃本次作答（试卷作废，不计成绩，不保存答题记录）。</p>
         <div class="exit-actions">
-          <a-button type="primary" long :loading="submitting" @click="submitAndExit">按当前作答交卷</a-button>
+          <a-button type="primary" long :loading="submitting" @click="submitAndExit">按当前作答提交试卷</a-button>
           <a-button status="danger" long :disabled="submitting" @click="abandonExit">放弃并退出</a-button>
           <a-button long :disabled="submitting" @click="exitOpen = false">继续答题</a-button>
         </div>
@@ -169,8 +169,8 @@ const isMarked = computed(() => !!marked.value[current.value.seq])
 const fbTitle = computed(() => {
   const f = fb.value
   if (!f) return ''
-  if (f.correct) return autoPending.value === current.value.seq ? '✓ 回答正确，即将进入下一题…' : '✓ 回答正确'
-  return f.user_answer ? '✗ 回答错误' : '未作答 · 已查看解析'
+  if (f.correct) return autoPending.value === current.value.seq ? '回答正确，即将进入下一题…' : '回答正确'
+  return f.user_answer ? '回答错误' : '未作答 · 已查看解析'
 })
 // 解析展示：答错/查看解析（未作答）立即可见；答对时默认收起（会自动跳走），回看可手动展开
 const showExplain = computed(() => {
@@ -251,7 +251,7 @@ async function judge(seq, answer, allowAuto) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, seq, answer }),
     })
-    if (!r.ok) { Message.error('判分失败，请重试'); return }
+    if (!r.ok) { Message.error('评分失败，请重试'); return }
     const d = await r.json()
     // 请求期间答案被改动 → 丢弃这次结果
     if ((answers.value[seq] || '') !== (answer || '')) return
@@ -260,7 +260,7 @@ async function judge(seq, answer, allowAuto) {
       scheduleNext(seq)
     }
   } catch (e) {
-    Message.error('网络异常，判分失败，请重试')
+    Message.error('网络异常，评分失败，请重试')
   } finally {
     if (checking.value === seq) checking.value = 0
   }
@@ -395,7 +395,7 @@ function startTimer() {
     remainSec.value = Math.max(0, left)
     if (left <= 0) {
       clearInterval(timerHandle); timerHandle = null
-      Message.warning('考试时间到，已自动交卷')
+      Message.warning('考试时间已到，系统已自动提交试卷')
       doSubmit()
     }
   }
@@ -413,12 +413,12 @@ function askSubmit() {
     : 0
   if (blank > 0 || viewedOnly > 0) {
     const parts = []
-    if (blank > 0) parts.push(`还有 ${blank} 题未作答`)
-    if (viewedOnly > 0) parts.push(`${viewedOnly} 题仅查看了答案未作答`)
+    if (blank > 0) parts.push(`尚有 ${blank} 题未作答`)
+    if (viewedOnly > 0) parts.push(`${viewedOnly} 题仅查看解析未作答`)
     Modal.confirm({
-      title: '确认交卷？',
-      content: `${parts.join('；')}，未作答的 ${blank + viewedOnly} 题将按错误计入成绩。`,
-      okText: '交卷',
+      title: '确认提交试卷？',
+      content: `${parts.join('；')}。未作答的 ${blank + viewedOnly} 题将按错误计分。`,
+      okText: '提交试卷',
       cancelText: '继续答题',
       onOk: () => doSubmit(),
     })
@@ -439,7 +439,7 @@ async function doSubmit() {
     })
     if (!r.ok) {
       const e = await r.json().catch(() => ({}))
-      Message.error(typeof e.detail === 'string' ? e.detail : '交卷失败，请重试')
+      Message.error(typeof e.detail === 'string' ? e.detail : '提交试卷失败，请重试')
       // 试卷已交卷/不存在/非本机：无需停留，直接回首页
       if ([400, 403, 404].includes(r.status)) {
         clearInterval(timerHandle); timerHandle = null
@@ -453,7 +453,7 @@ async function doSubmit() {
     clearActive()
     emit('done', data)
   } catch (e) {
-    Message.error('网络异常，交卷失败，请重试')
+    Message.error('网络异常，提交试卷失败，请重试')
   } finally {
     submitting.value = false
   }

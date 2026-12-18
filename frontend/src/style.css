@@ -11,6 +11,7 @@
 }
 * { box-sizing: border-box; }
 html, body { font-size: 14px; }
+html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", Roboto, sans-serif;
@@ -402,6 +403,7 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .ans-line { display: flex; gap: 24px; font-size: 13px; margin-top: 8px; flex-wrap: wrap; }
 .ans-line .answer { color: var(--ok); }
 .wrong-actions { display: flex; gap: 8px; margin-top: 12px; }
+.toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ===== 响应式 ===== */
 @media (max-width: 1023px) {
@@ -409,38 +411,144 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
   .exam-layout { grid-template-columns: 1fr; gap: 0; }
   .sheet-toggle { display: inline-flex; }
   .sheet-col {
-    position: fixed; top: 0; left: -300px; bottom: 0; width: 280px; z-index: 100;
+    position: fixed; top: 0; left: -320px; bottom: 0; width: 300px; z-index: 100;
     transition: left .22s ease;
   }
   .sheet-col.open { left: 0; box-shadow: 6px 0 24px rgba(0,0,0,.18); }
-  .sheet-col .sheet { position: static; height: 100%; max-height: none; border-radius: 0; border: none; }
+  .sheet-col .sheet { position: relative; top: 0; z-index: 1; height: 100%; max-height: none; border-radius: 0; border: none; }
   .sheet-col.open .sheet-backdrop {
-    display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 0;
     background: rgba(0,0,0,.38);
   }
-  .sheet-close { display: inline-flex; align-items: center; justify-content: center; }
+  .sheet-close { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; font-size: 14px; }
+  /* 触屏加大答题卡格子与操作按钮 */
+  .card-cell { height: 40px; font-size: 13px; }
+  .sheet-group-head { padding: 8px; font-size: 13px; }
+  .sheet-actions .arco-btn { height: 40px; }
 }
 @media (max-width: 768px) {
-  .hero.exam-hero { padding: 20px 22px; }
-  .hero-stats { gap: 22px; }
-  .quick-row { grid-template-columns: 1fr; }
+  .main { padding: 16px 12px 48px; }
+  .hero { padding: 20px 18px; border-radius: 10px; }
+  .hero h1 { font-size: 22px; }
+  .hero p { font-size: 13px; }
+  .hero.exam-hero { flex-direction: column; align-items: stretch; gap: 16px; padding: 18px; }
+  .hero-stats { gap: 0; justify-content: space-between; }
+  .hero-stats .stat b { font-size: 22px; }
+  .stat-row { gap: 14px 28px; flex-wrap: wrap; margin-top: 16px; }
+  .stat b { font-size: 22px; }
+  .panel { padding: 16px; border-radius: 10px; }
+  .quick-row { grid-template-columns: 1fr; gap: 10px; }
+  .quick-card { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 12px 14px; }
+  .quick-desc { flex-basis: 100%; }
   .q-panel { padding: 16px 14px; }
+  .stem { font-size: 15.5px; line-height: 1.75; }
   .runner-bar {
     position: sticky; bottom: 0; z-index: 6;
     background: rgba(255,255,255,.96); backdrop-filter: blur(4px);
-    margin: 16px -14px 0; padding: 10px 14px; border-top: 1px solid var(--line);
+    margin: 16px -14px 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line);
   }
   /* 窄屏保留提示（变小字），不直接隐藏「即将进入下一题 / 可交卷」 */
   .auto-hint { font-size: 11px; }
   .shortcut-hint { display: none; }
+  .score-panel { padding: 18px 16px; }
+  .score-main { gap: 18px; }
+  .score-num { font-size: 46px; }
+  .score-label b { font-size: 18px; }
+  .score-meta { gap: 10px 22px; }
+  .rec-table { font-size: 12.5px; }
+  .review-item { padding: 14px 0; }
+  .review-item.right, .review-item.wrong { padding-left: 10px; }
+  .arco-modal { max-width: calc(100vw - 24px); }
 }
 @media (max-width: 600px) {
-  .stat-row { gap: 20px; }
-  .q-stem { white-space: normal; }
-  .topbar { padding: 0 14px; }
-  /* 窄屏隐藏品牌文字，避免 4 个导航项 + 标题溢出 */
+  /* 顶栏：收紧高度，仅保留 Logo + 4 个导航项 */
+  .topbar { padding: 0 12px; height: 52px; }
+  .brand { gap: 0; }
+  .logo { width: 30px; height: 30px; font-size: 18px; }
   .brand span:last-child { display: none; }
-  .setup .cfg-grid { grid-template-columns: 1fr; }
-  .topbar nav { gap: 12px; font-size: 12px; }
+  .topbar nav {
+    gap: 12px; font-size: 12.5px; white-space: nowrap; overflow-x: auto;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .topbar nav::-webkit-scrollbar { display: none; }
+
+  .main { padding: 12px 10px 40px; }
+  .main:has(.exam-shell) { padding-left: 8px; padding-right: 8px; }
+  .hero { padding: 18px 16px; }
+  .hero h1 { font-size: 20px; }
+  .stat-row { gap: 12px 22px; }
+  .stat b { font-size: 20px; }
+  .panel { padding: 14px 12px; }
+
+  /* 首页：组卷配置单列，主按钮通栏 */
+  .setup .cfg-grid { grid-template-columns: 1fr; gap: 12px; }
+  .setup .actions { flex-direction: column; align-items: stretch; gap: 10px; }
+  .setup .actions .arco-btn { width: 100%; }
+  .setup .actions .hint { text-align: center; }
+  .resume-bar { align-items: stretch; }
+  .resume-actions { width: 100%; }
+  .resume-actions .arco-btn { flex: 1; }
+
+  /* 答题页 */
+  .exam-topbar { top: 52px; padding: 6px 0 8px; }
+  .exam-topbar-in { gap: 8px; padding: 6px 8px; }
+  .mode-tag { display: none; }
+  .sheet-toggle { padding: 0 8px; font-size: 12px; }
+  .topbar-count { font-size: 12px; }
+  .timer-inline { font-size: 14px; padding: 2px 6px; }
+  .q-no { min-width: 38px; }
+  .q-no.big { font-size: 18px; }
+  .q-head { gap: 6px; }
+  .option { padding: 10px 12px; gap: 10px; }
+  .q-panel .opt-text { font-size: 14.5px; }
+  .opt-letter { width: 24px; height: 24px; font-size: 12px; border-radius: 7px; }
+  .runner-bar { gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .runner-bar .arco-btn { padding: 0 10px; font-size: 13px; }
+  .auto-next-row { font-size: 12px; }
+  .auto-next-row .hint { display: none; }
+  .inline-feedback { padding: 10px 12px; }
+  .explain-inner p { font-size: 13px; }
+  .fb-head { gap: 4px 12px; }
+
+  /* 答题卡抽屉：按屏宽自适应 */
+  .sheet-col { width: 86vw; left: calc(-86vw - 20px); }
+  .sheet-col.open { left: 0; }
+
+  /* 错题本 */
+  .wrong-toolbar .arco-select-view { width: 100% !important; }
+  .toolbar-actions { width: 100%; }
+  .toolbar-actions .arco-btn { flex: 1; }
+  .undo-bar { font-size: 12.5px; flex-wrap: wrap; }
+
+  /* 答题记录：工具栏两行铺满 */
+  .rec-toolbar { align-items: stretch; }
+  .rec-filters, .rec-clear { width: 100%; flex-wrap: nowrap; }
+  .rec-filters .arco-select-view, .rec-clear .arco-select-view { flex: 1; width: auto !important; min-width: 0; }
+  .rec-filters .arco-btn, .rec-clear .arco-btn { flex: none; }
   .rec-table .col-check { width: 28px; }
+
+  /* 题库列表 */
+  .filters .arco-input-wrapper { flex: 1 1 100% !important; min-width: 0 !important; }
+  .filters .arco-select-view { flex: 1 1 calc(50% - 5px); width: auto !important; min-width: 0; }
+  .filters .arco-btn { flex: 1 1 100%; }
+  .q-link { gap: 8px; padding: 12px 2px; }
+  .q-stem { font-size: 13px; }
+  .badge { padding: 2px 6px; }
+  .arrow { display: none; }
+  .pager { gap: 10px; font-size: 12px; }
+  .pager .arco-btn { padding: 0 10px; }
+
+  /* 成绩单与回顾 */
+  .score-main { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .score-meta { flex-direction: column; gap: 6px; }
+  .review-head { gap: 6px 12px; font-size: 12.5px; }
+  .review-opts { font-size: 12.5px; }
+
+  /* 弹层 */
+  .exit-dialog { padding: 18px 16px 14px; }
+  .exit-actions .arco-btn { height: 42px; }
+  .arco-modal { max-width: calc(100vw - 20px); }
+  .arco-modal-header { padding: 14px 16px 0; }
+  .arco-modal-body { padding: 12px 16px; }
+  .arco-modal-footer { padding: 0 16px 14px; }
 }
