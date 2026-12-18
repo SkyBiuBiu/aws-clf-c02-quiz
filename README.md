@@ -17,7 +17,7 @@
 | 前端 | Vue 3 + Vite 6 + vue-router |
 | 后端 | Python 3.12 + FastAPI + SQLite |
 | 镜像 | 多阶段构建 → 单镜像（Node 构建前端 → Python 承载） |
-| 仓库 | GHCR (`ghcr.io/SkyBiuBiu/aws-clf-c02-quiz`) |
+| 仓库 | GHCR (`ghcr.io/skybiubiu/aws-clf-c02-quiz`) |
 | CI/CD | GitHub Actions |
 
 ## 本地开发

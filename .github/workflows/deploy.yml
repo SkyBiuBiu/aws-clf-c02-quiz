@@ -12,7 +12,8 @@ on:
         type: string
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  # GHCR 要求仓库名全小写，不能直接用 ${{ github.repository }}（含 SkyBiuBiu 大写）
+  IMAGE: ghcr.io/skybiubiu/aws-clf-c02-quiz
 
 permissions:
   contents: write      # 创建 Release / tag
