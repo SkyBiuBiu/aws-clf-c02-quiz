@@ -45,9 +45,15 @@ uvicorn main:app --host 127.0.0.1 --port 8000
 ### 流水线阶段
 
 ```
-push/tag/手动 → 构建镜像(多阶段) → 推 GHCR(3 个 tag)
-             → 生成 GitHub Release → SSH 部署 → 健康检查 → 失败自动回滚
+push/tag/手动 → 构建镜像(多阶段) → 推 GHCR(3 个 tag, 版本存档)
+             → 生成 GitHub Release
+             → SSH 到服务器：下载该 tag 源码 → docker build 本地构建
+             → 切流 → 健康检查 → 失败自动回滚
 ```
+
+> **为什么本地构建**：国内服务器拉取 GHCR 大镜像时 blob 下载会被限流（实测单层 16 分钟仍未完成），
+> 而 github codeload（源码包 ~150KB）、pip、npm 均可达，基础镜像可走国内加速器。
+> 因此部署改为「服务器下载源码 + 本地 build」，GHCR 仅作为版本存档，不依赖其拉取。
 
 镜像 tag 策略：版本号 tag + `sha-<commit>` + `latest`。
 
@@ -73,7 +79,7 @@ push/tag/手动 → 构建镜像(多阶段) → 推 GHCR(3 个 tag)
 
 1. **自动回滚**：新容器健康检查失败 → 删除新容器 → 用 `current` 里记录的上一 tag 重启 → 写回 `current`
 2. **手动回滚**：GitHub Actions → Run workflow → 填 `rollback_tag`（如 `v1.0.3`）→ 拉取该 tag 重新部署
-3. **服务器直操作**：`bash /opt/aws-quiz/deploy.sh <tag>`（脚本在服务器，含同样的健康检查与回滚）
+3. **服务器直操作**：`bash /opt/aws-quiz/deploy-local.sh <tag>`（本地构建脚本，含同样的健康检查与回滚；源码包随仓库提供）
 4. 数据卷 `/opt/aws-quiz/data` 独立于容器，回滚不丢答题记录
 5. 状态文件：`/opt/aws-quiz/current`（当前 tag）、`/opt/aws-quiz/previous`（回滚目标）、`/opt/aws-quiz/deploy.log`（部署日志）
 

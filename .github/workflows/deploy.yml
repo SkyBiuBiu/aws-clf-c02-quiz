@@ -1,5 +1,9 @@
 name: Build, Release & Deploy
 
+# 国内服务器拉取 GHCR 大镜像极慢（blob 下载被限流），因此部署采用「服务器本地构建」：
+# 1) CI 正常构建并推送 GHCR（版本存档）
+# 2) CI 生成 GitHub Release
+# 3) SSH 到服务器，从 codeload 下载该 tag 源码 → docker build 本地镜像 → 切流 → 健康检查 → 失败回滚
 on:
   push:
     branches: [main]
@@ -12,8 +16,9 @@ on:
         type: string
 
 env:
-  # GHCR 要求仓库名全小写，不能直接用 ${{ github.repository }}（含 SkyBiuBiu 大写）
+  # GHCR 要求仓库名全小写
   IMAGE: ghcr.io/skybiubiu/aws-clf-c02-quiz
+  REPO: SkyBiuBiu/aws-clf-c02-quiz
 
 permissions:
   contents: write      # 创建 Release / tag
@@ -21,7 +26,7 @@ permissions:
 
 jobs:
   build:
-    name: 构建镜像并推送 GHCR
+    name: 构建镜像并推送 GHCR（版本存档）
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -76,14 +81,14 @@ jobs:
           generate_release_notes: true
           body: |
             ## AWS CLF-C02 刷题系统 ${{ needs.build.outputs.version }}
-            - 镜像：`${{ env.IMAGE }}:${{ needs.build.outputs.version }}`
+            - GHCR 镜像：`${{ env.IMAGE }}:${{ needs.build.outputs.version }}`
             - 触发：${{ github.event_name }} / ${{ github.ref_name }}
-            - 自动部署到 `103.236.82.117:51953`（Docker）
+            - 自动部署到 `103.236.82.117:51953`（服务器本地构建，Docker 运行）
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   deploy:
-    name: SSH 部署到服务器
+    name: SSH 部署到服务器（本地构建）
     needs: [build, release]
     runs-on: ubuntu-latest
     steps:
@@ -96,57 +101,68 @@ jobs:
             echo "tag=${{ needs.build.outputs.version }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: 配置 SSH 私钥
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "${{ secrets.DEPLOY_PORT }}" "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
-
-      - name: 远程部署（含健康检查与自动回滚）
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          TAG: ${{ steps.target.outputs.tag }}
-          IMAGE: ${{ env.IMAGE }}
-        run: |
-          ssh -i ~/.ssh/deploy_key \
-            -o StrictHostKeyChecking=no \
-            -p "$DEPLOY_PORT" "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "IMAGE='${IMAGE}' bash -s -- '${TAG}'" <<'REMOTE'
+      - name: SSH 部署（下载源码 → 本地构建 → 切流 → 健康检查 → 回滚）
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          command_timeout: 30m
+          script_stop: true
+          envs: IMAGE,REPO,TAG
+          env: |
+            IMAGE=${{ env.IMAGE }}
+            REPO=${{ env.REPO }}
+            TAG=${{ steps.target.outputs.tag }}
+          script: |
             set -euo pipefail
-            TAG="$1"
-            IMAGE="${IMAGE:-ghcr.io/skybiubiu/aws-clf-c02-quiz}"
             ROOT=/opt/aws-quiz
             NAME=aws-quiz
+            PORT=80
             DATA="$ROOT/data"
             CURRENT="$ROOT/current"
             PREVIOUS="$ROOT/previous"
             LOG="$ROOT/deploy.log"
-            PORT=80
-            mkdir -p "$DATA"
+            SRCROOT="$ROOT/src"
+            mkdir -p "$DATA" "$SRCROOT"
             log(){ echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
 
             OLD_TAG=""
             [ -f "$CURRENT" ] && OLD_TAG="$(tr -d '\n' < "$CURRENT")"
-            log "部署开始 target=$TAG previous=$OLD_TAG"
+            log "部署开始 tag=$TAG previous=$OLD_TAG (本地构建模式)"
 
-            docker pull "$IMAGE:$TAG" || { log "PULL FAILED"; exit 1; }
+            # 1) 下载指定 tag 源码
+            SRC_DIR="$SRCROOT/$TAG"
+            rm -rf "$SRC_DIR" "$SRCROOT/${TAG}.tar.gz"
+            curl -fsSL --max-time 180 \
+              "https://codeload.github.com/${REPO}/tar.gz/refs/tags/${TAG}" \
+              -o "$SRCROOT/${TAG}.tar.gz" || { log "SOURCE DOWNLOAD FAILED"; exit 1; }
+            mkdir -p "$SRC_DIR"
+            tar -xzf "$SRCROOT/${TAG}.tar.gz" -C "$SRC_DIR" --strip-components=1
+            log "源码就绪: $SRC_DIR"
 
+            # 2) 本地构建镜像（基础镜像走国内加速器）
+            log "本地 docker build 开始..."
+            docker build -t "$IMAGE:$TAG" "$SRC_DIR" || { log "BUILD FAILED"; exit 1; }
+            log "镜像构建成功: $IMAGE:$TAG"
+
+            # 3) 启动新容器
             docker rm -f "${NAME}_new" >/dev/null 2>&1 || true
             docker run -d --name "${NAME}_new" --restart unless-stopped \
               -p "${PORT}:80" -v "$DATA:/app/data" \
               -e DB_PATH=/app/data/quiz.db "$IMAGE:$TAG" >/dev/null
+            log "新容器已启动 ${NAME}_new"
 
+            # 4) 健康检查（最多 60s）
             ok=0
-            for i in $(seq 1 15); do
+            for i in $(seq 1 30); do
               if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then ok=1; break; fi
               sleep 2
             done
 
             if [ "$ok" -ne 1 ]; then
-              log "HEALTH FAILED, ROLLBACK"
+              log "HEALTH FAILED, ROLLBACK to $OLD_TAG"
               docker rm -f "${NAME}_new" >/dev/null 2>&1 || true
               if [ -n "$OLD_TAG" ] && docker image inspect "$IMAGE:$OLD_TAG" >/dev/null 2>&1; then
                 docker run -d --name "$NAME" --restart unless-stopped \
@@ -158,26 +174,27 @@ jobs:
               exit 1
             fi
 
+            # 5) 切流
             docker rm -f "$NAME" >/dev/null 2>&1 || true
             docker rename "${NAME}_new" "$NAME"
             echo "$TAG" > "$CURRENT"
             [ -n "$OLD_TAG" ] && echo "$OLD_TAG" > "$PREVIOUS" || : > "$PREVIOUS"
+
+            # 6) 清理（保留最近 3 份源码）
+            ls -1dt "$SRCROOT"/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
             docker image prune -f >/dev/null 2>&1 || true
             log "DEPLOY SUCCESS $TAG on port $PORT (rollback target=$OLD_TAG)"
             curl -fsS "http://127.0.0.1:${PORT}/health"
-          REMOTE
 
-      - name: 部署后验证（外网）
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          echo "等待外部端口就绪..."
-          for i in $(seq 1 20); do
-            if curl -fsS "http://${DEPLOY_HOST}/health" >/dev/null 2>&1; then
-              echo "外网健康检查通过"
-              curl -fsS "http://${DEPLOY_HOST}/api/meta"
-              exit 0
-            fi
-            sleep 3
-          done
-          echo "警告: 外网健康检查未通过（可能防火墙/安全组未放行 80）"
+      - name: 部署后外网验证
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          script: |
+            echo "外网健康检查:"
+            curl -fsS http://127.0.0.1/health && echo
+            echo "题库统计:"
+            curl -fsS http://127.0.0.1/api/meta && echo

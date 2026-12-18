@@ -3,6 +3,8 @@
 # ---------- Stage 1: 构建前端 ----------
 FROM node:22-alpine AS frontend
 WORKDIR /build
+# 使用国内 npm 镜像源，避免境外下载缓慢
+RUN npm config set registry https://registry.npmmirror.com
 COPY frontend/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
@@ -11,7 +13,9 @@ RUN npm run build
 # ---------- Stage 2: 运行后端 + 静态页 ----------
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
-    DB_PATH=/app/data/quiz.db
+    DB_PATH=/app/data/quiz.db \
+    PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
+    PIP_TRUSTED_HOST=mirrors.aliyun.com
 WORKDIR /app
 
 COPY backend/requirements.txt ./
