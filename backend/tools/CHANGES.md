@@ -137,3 +137,9 @@
 python backend/tools/fix_questions.py        # 应用全部规则并写回 questions.json（幂等）
 python backend/tools/validate_questions.py   # 结构与文本健康度校验
 ```
+
+## 九、v1.0.14 首页头部改版（CLF-C02 认证信息）
+
+- `frontend/src/views/Exam.vue`：首页 `hero.exam-hero` 改为三层结构——认证标签行（AWS CERTIFIED + Cloud Practitioner · Foundational 基础级）、主标题与规格（65 题 50 计分 + 15 不计分 / 90 分钟 / 700-1000 分及格约 70%）、右侧三项学习统计；底部考纲权重由「图例 + 比例条」改为四张考域卡片（D1 云概念 24%、D2 安全与合规 30%、D3 云技术和服务 34%、D4 计费、定价与支持 12%），卡片含编号、占比、名称、对应比例进度条。
+- `frontend/src/style.css`：新增 `.hero-top / .hero-eyebrow / .cert-tag / .hero-facts / .hero-domains / .domain-grid / .domain-tile / .dt-*` 等样式；原 `.hero.exam-hero` 由 flex 改为 block 并替换窄屏覆盖规则；`.dot` 样式加 `.dt-code` 作用域，避免影响题库状态圆点。≤768px 卡片 2×2、标题统计纵向堆叠。
+- 未涉及后端接口、数据库与题目数据；题库校验通过（719 题），smoke3 59/59、smoke4 18/18 通过；实际页面 1080 / 820 / 520 宽度截图核对。

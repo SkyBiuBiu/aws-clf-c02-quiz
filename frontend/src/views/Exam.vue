@@ -3,14 +3,42 @@
     <!-- ================= 首页 / 组卷配置 ================= -->
     <template v-if="phase === 'setup'">
       <section class="hero exam-hero">
-        <div class="hero-main">
-          <h1>模拟考试</h1>
-          <p>标准考试规格：65 题 · 90 分钟 · 70% 合格。支持自定义题量、考试领域、出题顺序及练习模式。</p>
+        <div class="hero-top">
+          <div class="hero-main">
+            <div class="hero-eyebrow">
+              <span class="cert-tag">AWS CERTIFIED</span>
+              <span class="eyebrow-text">Cloud Practitioner · Foundational 基础级</span>
+            </div>
+            <h1>AWS CLF-C02 模拟考试</h1>
+            <p class="hero-desc">AWS 认证云从业者备考 · {{ meta.total || 719 }} 题覆盖 4 大考域，支持全真模拟与专项练习。</p>
+            <div class="hero-facts">
+              <span><b>65</b> 题 <em>（50 计分 + 15 不计分）</em></span>
+              <span><b>90</b> 分钟</span>
+              <span><b>700</b> / 1000 分及格 <em>（约 70%）</em></span>
+            </div>
+          </div>
+          <div class="hero-stats">
+            <div class="stat"><b>{{ stats.exams ?? 0 }}</b><span>已完成考试</span></div>
+            <div class="stat"><b>{{ stats.wrong ?? 0 }}</b><span>当前错题</span></div>
+            <div class="stat"><b>{{ stats.rate ?? 0 }}<small>%</small></b><span>累计正确率</span></div>
+          </div>
         </div>
-        <div class="hero-stats">
-          <div class="stat"><b>{{ stats.exams ?? 0 }}</b><span>已完成考试</span></div>
-          <div class="stat"><b>{{ stats.wrong ?? 0 }}</b><span>当前错题</span></div>
-          <div class="stat"><b>{{ stats.rate ?? 0 }}<small>%</small></b><span>累计正确率</span></div>
+
+        <div class="hero-domains">
+          <div class="domains-head">
+            <span class="ed-title">CLF-C02 考纲权重</span>
+            <span class="ed-sub">官方计分占比</span>
+          </div>
+          <div class="domain-grid">
+            <div v-for="d in EXAM_DOMAINS" :key="d.code" class="domain-tile" :class="d.code.toLowerCase()">
+              <div class="dt-top">
+                <span class="dt-code"><i class="dot"></i>{{ d.code }}</span>
+                <b class="dt-pct">{{ d.pct }}%</b>
+              </div>
+              <div class="dt-name">{{ d.name }}</div>
+              <div class="dt-track"><i :style="{ width: d.pct + '%' }"></i></div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -219,6 +247,14 @@ import { loadActive, clearActive } from '../session.js'
 
 const router = useRouter()
 const device = getDeviceId()
+
+// CLF-C02 四大考域官方计分权重（AWS Certified Cloud Practitioner Exam Guide）
+const EXAM_DOMAINS = [
+  { code: 'D1', name: '云概念', pct: 24 },
+  { code: 'D2', name: '安全与合规', pct: 30 },
+  { code: 'D3', name: '云技术和服务', pct: 34 },
+  { code: 'D4', name: '计费、定价与支持', pct: 12 },
+]
 
 const meta = ref({})
 const domains = ref([])
