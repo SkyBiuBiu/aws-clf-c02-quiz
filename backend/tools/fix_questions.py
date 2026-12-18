@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-"""题库文本修正主脚本：按「P0 补丁 → 专有名词归一 → 排版清洗 → 润色规则」四步处理
-backend/questions.json，并输出改动统计。
+"""题库文本修正主脚本：按「P0 补丁 → 专有名词归一 → 排版清洗 → 润色规则 → 解析风格重写」
+五步处理 backend/questions.json，并输出改动统计。
+
+「解析风格重写」以 tools/style_rewrites.json 为准，覆盖全部 719 题的 explain：
+首句点明正确服务/概念 → 一句排除干扰项 → 以「因此选 X。」收尾（多选按字母序「因此选 A、E。」）。
 
 用法：
     python backend/tools/fix_questions.py            # 应用并写回 questions.json
@@ -18,6 +21,7 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
 QFILE = os.path.join(HERE, '..', 'questions.json')
+STYLE_FILE = os.path.join(HERE, 'style_rewrites.json')
 
 CJK = r'\u4e00-\u9fff'
 
@@ -166,22 +170,33 @@ def main():
             q['options'] = new
         log['p0'] += 1
 
-    # 2) 文本归一（全量）；迭代至稳定，保证脚本幂等
+    # 2) 文本归一（stem / options）；迭代至稳定，保证脚本幂等
+    #    注意：explain 不参与归一，最终以第 3 步 style_rewrites.json 为准（已按排版规则写定）
     for _pass in range(4):
         changed = 0
         for q in qs:
-            before = (q['stem'], q['explain'], [v for _, v in q['options']])
+            before = (q['stem'], [v for _, v in q['options']])
             q['stem'] = transform(q['stem'], stats, 'stem')
-            q['explain'] = transform(q['explain'], stats, 'explain')
             q['options'] = [[k, transform(v, stats, 'option')] for k, v in q['options']]
-            after = (q['stem'], q['explain'], [v for _, v in q['options']])
+            after = (q['stem'], [v for _, v in q['options']])
             if before != after:
                 changed += 1
         print(f'  pass {_pass + 1}: 改动 {changed} 题')
         if not changed:
             break
 
-    # 3) 打印统计
+    # 3) 解析风格重写：全量覆盖 explain，作为最终解释文本（幂等）
+    style = json.load(open(STYLE_FILE, encoding='utf-8'))
+    assert len(style) == len(qs) and all(str(q['seq']) in style for q in qs), 'style_rewrites.json 未覆盖全部题目'
+    rewritten = 0
+    for q in qs:
+        new = style[str(q['seq'])]
+        if new != q['explain']:
+            q['explain'] = new
+            rewritten += 1
+    print(f'解析风格重写：{rewritten} 题更新，共 {len(style)} 条')
+
+    # 4) 打印统计
     print('P0 补丁题数:', log['p0'])
     print('有改动字段数:', stats['fields'], dict(stats['by_where']))
     for q in qs:
