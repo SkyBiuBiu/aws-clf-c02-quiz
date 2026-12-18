@@ -103,6 +103,10 @@ jobs:
 
       - name: SSH 部署（下载源码 → 本地构建 → 切流 → 健康检查 → 回滚）
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          IMAGE: ${{ env.IMAGE }}
+          REPO: ${{ env.REPO }}
+          TAG: ${{ steps.target.outputs.tag }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           port: ${{ secrets.DEPLOY_PORT }}
@@ -111,10 +115,6 @@ jobs:
           command_timeout: 30m
           script_stop: true
           envs: IMAGE,REPO,TAG
-          env: |
-            IMAGE=${{ env.IMAGE }}
-            REPO=${{ env.REPO }}
-            TAG=${{ steps.target.outputs.tag }}
           script: |
             set -euo pipefail
             ROOT=/opt/aws-quiz
