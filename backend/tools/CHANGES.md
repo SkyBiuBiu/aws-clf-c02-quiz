@@ -143,3 +143,19 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
 - `frontend/src/views/Exam.vue`：首页 `hero.exam-hero` 改为三层结构——认证标签行（AWS CERTIFIED + Cloud Practitioner · Foundational 基础级）、主标题与规格（65 题 50 计分 + 15 不计分 / 90 分钟 / 700-1000 分及格约 70%）、右侧三项学习统计；底部考纲权重由「图例 + 比例条」改为四张考域卡片（D1 云概念 24%、D2 安全与合规 30%、D3 云技术和服务 34%、D4 计费、定价与支持 12%），卡片含编号、占比、名称、对应比例进度条。
 - `frontend/src/style.css`：新增 `.hero-top / .hero-eyebrow / .cert-tag / .hero-facts / .hero-domains / .domain-grid / .domain-tile / .dt-*` 等样式；原 `.hero.exam-hero` 由 flex 改为 block 并替换窄屏覆盖规则；`.dot` 样式加 `.dt-code` 作用域，避免影响题库状态圆点。≤768px 卡片 2×2、标题统计纵向堆叠。
 - 未涉及后端接口、数据库与题目数据；题库校验通过（719 题），smoke3 59/59、smoke4 18/18 通过；实际页面 1080 / 820 / 520 宽度截图核对。
+
+## 十、v1.0.15 新增背题模式（recite）
+
+- **定位**：直接展示每题正确选项与完整解析的纯浏览/记忆模式；不计分、不写 `records`、不影响错题本/统计/历史考试/答题记录。
+- **后端 `backend/main.py`**：
+  - `ExamCreateIn.mode` 支持 `recite`；创建时服务端强制 `limit_min=0`（不限时、`expires_at=None`）；`recite` 返回题目附带 `correct_answer` 与 `explain`，`exam` / `practice` 保持不返回答案。
+  - `GET /api/exam/{exam_id}/paper` 当试卷 `mode='recite'` 时同样返回答案与解析（刷新/恢复可用）。
+  - `POST /api/exam/submit` 遇到 `recite` 返回 400「背题模式无需提交试卷」，防止误写记录。
+  - `GET /api/exams` 历史列表排除 `recite`；`mode` 归一化为 `exam` / `practice` / `recite`。
+- **前端**：
+  - `Exam.vue`：首页快捷卡新增第 4 张「背题模式」；自定义组卷「模式」新增 `背题模式（直接展示答案与解析）`（选中后时间限制锁定不限时、开始按钮变「开始背题」）；恢复条/历史/成绩单兼容 `背题` 标签；新增 `resumeViewed` 恢复已看进度。
+  - `ExamRunner.vue`：新增 `isRecite` 分支——顶部标签「背题模式」、进度为已看题数、无提交/查看解析/自动下一题；正确选项高亮并带 ✓、不可点选；始终展示「正确答案」与完整解析；底部仅上一题/下一题（末题「退出背题」）、键盘 ← →/Enter/空格 切题、M 标记；退出弹窗改为背题专用确认并作废服务端临时会话；`localStorage` 暂存 `viewed` 已看进度。
+  - `AnswerSheet.vue`：背题模式显示「背题卡 / 已看 x / y」，已看/未看图例，底部仅「退出背题」。
+  - `ExplainBox.vue`：新增 `always-open` 属性，背题模式解析不做 210px 折叠。
+  - `style.css`：快捷卡 4 列（≤1023px 2×2、≤768px 1 列）与背题反馈框样式。
+- **验证**：`smoke5_recite.py` 29/29 通过（答案解析一致、强制不限时、paper 恢复、禁止交卷、零 records/零 stats/零历史、删除会话、exam/practice 不泄题）；`smoke3.py` 59/59、`smoke4.py` 18/18；`validate_questions.py --orig` 通过。

@@ -1,14 +1,12 @@
 <template>
-  <div class="exam-shell">
+  <div class="exam-shell" :class="{ 'recite-mode': isRecite }">
     <!-- 顶部粘性状态条 -->
     <div class="exam-topbar">
       <div class="exam-topbar-in">
         <a-button class="sheet-toggle" size="small" @click="sheetOpen = true">
-          答题卡（{{ answeredCount }}/{{ exam.total }}）
+          {{ isRecite ? '背题卡' : '答题卡' }}（{{ progressCount }}/{{ exam.total }}）
         </a-button>
-        <a-tag class="mode-tag" :color="exam.mode === 'exam' ? 'orange' : 'blue'">
-          {{ exam.mode === 'exam' ? '考试模式' : '练习模式' }}
-        </a-tag>
+        <a-tag class="mode-tag" :color="modeTagColor">{{ modeTagText }}</a-tag>
         <div class="progress-track">
           <div class="progress-fill" :style="{ width: progressPct + '%' }"></div>
         </div>
@@ -26,6 +24,7 @@
                      :answers="answers"
                      :feedback="feedback"
                      :marked="marked"
+                     :viewed="viewed"
                      :current-idx="idx"
                      :mode="exam.mode"
                      :submitting="submitting"
@@ -54,17 +53,27 @@
 
           <p class="stem">{{ current.stem }}</p>
           <p v-if="current.multi" class="multi-tip">
-            {{ exam.mode === 'practice' ? '多选题 · 请选择全部正确选项后点击「确认答案」' : '多选题 · 请选择全部正确选项' }}
+            {{ isRecite ? '多选题 · 正确选项已高亮标出' : (exam.mode === 'practice' ? '多选题 · 请选择全部正确选项后点击「确认答案」' : '多选题 · 请选择全部正确选项') }}
           </p>
 
           <div class="options">
             <button v-for="opt in current.options" :key="opt.label" type="button"
                     class="option" :class="optClass(opt.label)"
-                    :disabled="locked" @click="onOption(opt.label)">
+                    :disabled="locked || isRecite" @click="onOption(opt.label)">
               <span class="opt-letter">{{ opt.label }}</span>
               <span class="opt-text">{{ opt.text }}</span>
               <span v-if="optMark(opt.label)" class="opt-mark">{{ optMark(opt.label) }}</span>
             </button>
+          </div>
+
+          <!-- 背题模式：直接展示正确选项与完整解析 -->
+          <div v-if="isRecite" class="inline-feedback right recite-feedback">
+            <div class="fb-head">
+              <b class="ok">✓ 正确答案</b>
+              <span class="ans-chip">正确选项 <b class="answer">{{ fmtAns(current.correct_answer) }}</b></span>
+              <span class="ans-chip">本题为{{ current.multi ? '多选题（需全部选对）' : '单选题' }}</span>
+            </div>
+            <ExplainBox :text="current.explain || '原始资料未提供解析'" tone="ok" always-open />
           </div>
 
           <!-- 练习模式：即时反馈 -->
@@ -83,27 +92,41 @@
           <div class="runner-bar">
             <a-button :disabled="idx === 0" @click="prevQ">← 上一题</a-button>
             <span class="runner-mid">
-              <a-button v-if="needConfirm" type="primary" :disabled="!selected.length || checking" :loading="checking" @click="confirmMulti">
-                确认答案
-              </a-button>
-              <span v-else-if="checking" class="auto-hint judging">评分中…</span>
-              <span v-else-if="autoPending === current.seq" class="auto-hint">回答正确，即将进入下一题…</span>
-              <span v-else-if="finishing" class="auto-hint">全部题目已作答，可提交试卷查看成绩</span>
+              <template v-if="isRecite">
+                <span class="auto-hint">正确选项与解析已直接展示</span>
+              </template>
+              <template v-else>
+                <a-button v-if="needConfirm" type="primary" :disabled="!selected.length || checking" :loading="checking" @click="confirmMulti">
+                  确认答案
+                </a-button>
+                <span v-else-if="checking" class="auto-hint judging">评分中…</span>
+                <span v-else-if="autoPending === current.seq" class="auto-hint">回答正确，即将进入下一题…</span>
+                <span v-else-if="finishing" class="auto-hint">全部题目已作答，可提交试卷查看成绩</span>
+              </template>
             </span>
-            <a-button v-if="idx < exam.total - 1" type="outline" @click="nextQ">下一题 →</a-button>
-            <a-button v-else type="primary" :loading="submitting" @click="askSubmit">提交试卷</a-button>
+            <template v-if="isRecite">
+              <a-button v-if="idx < exam.total - 1" type="primary" @click="nextQ">下一题 →</a-button>
+              <a-button v-else type="primary" @click="exitExam">退出背题</a-button>
+            </template>
+            <template v-else>
+              <a-button v-if="idx < exam.total - 1" type="outline" @click="nextQ">下一题 →</a-button>
+              <a-button v-else type="primary" :loading="submitting" @click="askSubmit">提交试卷</a-button>
+            </template>
           </div>
         </section>
 
         <div class="auto-next-row">
-          <template v-if="exam.mode === 'practice'">
+          <template v-if="isRecite">
+            <span class="hint">背题模式不计分、不写答题记录；已看进度刷新后可恢复</span>
+          </template>
+          <template v-else-if="exam.mode === 'practice'">
             <label class="switch-line">
               <a-switch v-model="autoNext" size="small" @change="onAutoNextChange" />
               <span>回答正确后自动进入下一题</span>
             </label>
             <span class="hint">回答错误后停留本题并展开解析；可点击「查看解析」查看答案与解析</span>
           </template>
-          <span class="hint shortcut-hint">快捷键：A–E / 1–5 选择 · ← → 切换题目 · Enter 下一题 · M 标记</span>
+          <span class="hint shortcut-hint">{{ isRecite ? '快捷键：← → 切换题目 · Enter 下一题 · M 标记' : '快捷键：A–E / 1–5 选择 · ← → 切换题目 · Enter 下一题 · M 标记' }}</span>
         </div>
       </div>
     </div>
@@ -111,13 +134,23 @@
     <!-- 退出确认：三选一（交卷并退出 / 放弃并退出 / 继续答题） -->
     <div v-if="exitOpen" class="exit-mask" @click.self="exitOpen = false">
       <div class="exit-dialog">
-        <h4>退出本次{{ exam.mode === 'exam' ? '考试' : '练习' }}？</h4>
-        <p>已作答 {{ answeredCount }} / {{ exam.total }} 题。可选择按当前作答提交试卷并保存成绩，或放弃本次作答（试卷作废，不计成绩，不保存答题记录）。</p>
-        <div class="exit-actions">
-          <a-button type="primary" long :loading="submitting" @click="submitAndExit">按当前作答提交试卷</a-button>
-          <a-button status="danger" long :disabled="submitting" @click="abandonExit">放弃并退出</a-button>
-          <a-button long :disabled="submitting" @click="exitOpen = false">继续答题</a-button>
-        </div>
+        <template v-if="isRecite">
+          <h4>退出背题？</h4>
+          <p>已看 {{ viewedCount }} / {{ exam.total }} 题。退出后结束本次背题会话（不计分、不保存答题记录）。</p>
+          <div class="exit-actions">
+            <a-button type="primary" long :disabled="submitting" @click="abandonExit">退出背题</a-button>
+            <a-button long @click="exitOpen = false">继续背题</a-button>
+          </div>
+        </template>
+        <template v-else>
+          <h4>退出本次{{ exam.mode === 'exam' ? '考试' : '练习' }}？</h4>
+          <p>已作答 {{ answeredCount }} / {{ exam.total }} 题。可选择按当前作答提交试卷并保存成绩，或放弃本次作答（试卷作废，不计成绩，不保存答题记录）。</p>
+          <div class="exit-actions">
+            <a-button type="primary" long :loading="submitting" @click="submitAndExit">按当前作答提交试卷</a-button>
+            <a-button status="danger" long :disabled="submitting" @click="abandonExit">放弃并退出</a-button>
+            <a-button long :disabled="submitting" @click="exitOpen = false">继续答题</a-button>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -136,6 +169,7 @@ const props = defineProps({
   initialAnswers: { type: Object, default: () => ({}) },
   initialIdx: { type: Number, default: 0 },
   initialMarked: { type: Object, default: () => ({}) },
+  initialViewed: { type: Object, default: () => ({}) },   // 背题模式：已看过的题
 })
 const emit = defineEmits(['done', 'exit'])
 
@@ -147,6 +181,7 @@ const answers = ref({ ...props.initialAnswers })
 const feedback = ref({})        // seq -> {correct, user_answer, correct_answer, explain, empty}
 const explainOpen = ref({})     // seq -> true（答对后回看时手动展开解析）
 const marked = ref({ ...props.initialMarked })
+const viewed = ref({ ...props.initialViewed })   // 背题模式：seq -> true（仅本地/会话内记录）
 const idx = ref(Math.min(props.initialIdx || 0, (props.exam.questions?.length || 1) - 1))
 const remainSec = ref(null)
 const submitting = ref(false)
@@ -161,6 +196,9 @@ let timerHandle = null
 let pendingNext = null
 
 const current = computed(() => exam.value.questions[idx.value] || {})
+const isRecite = computed(() => exam.value.mode === 'recite')
+const modeTagColor = computed(() => exam.value.mode === 'exam' ? 'orange' : (isRecite.value ? 'green' : 'blue'))
+const modeTagText = computed(() => exam.value.mode === 'exam' ? '考试模式' : (isRecite.value ? '背题模式' : '练习模式'))
 const selected = computed(() => answers.value[current.value.seq] || '')
 const fb = computed(() => exam.value.mode === 'practice' ? feedback.value[current.value.seq] : null)
 const judged = computed(() => !!fb.value)
@@ -188,7 +226,10 @@ const needConfirm = computed(() =>
   exam.value.mode === 'practice' && current.value.multi && !judged.value)
 const answeredCount = computed(() =>
   exam.value.questions.filter(q => (answers.value[q.seq] || '').length || feedback.value[q.seq]).length)
-const progressPct = computed(() => Math.round(answeredCount.value / exam.value.total * 100))
+const viewedCount = computed(() =>
+  exam.value.questions.filter(q => viewed.value[q.seq]).length)
+const progressCount = computed(() => isRecite.value ? viewedCount.value : answeredCount.value)
+const progressPct = computed(() => Math.round(progressCount.value / exam.value.total * 100))
 const timerText = computed(() => {
   if (remainSec.value === null) return '不限时'
   const m = Math.floor(remainSec.value / 60), s = remainSec.value % 60
@@ -199,6 +240,7 @@ function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
 function isSelected(label) { return selected.value.includes(label) }
 
 function optClass(label) {
+  if (isRecite.value) return (current.value.correct_answer || '').includes(label) ? 'correct' : ''
   const f = exam.value.mode === 'practice' ? feedback.value[current.value.seq] : null
   if (f) {
     if (f.correct_answer.includes(label)) return 'correct'
@@ -208,6 +250,7 @@ function optClass(label) {
   return isSelected(label) ? 'picked' : ''
 }
 function optMark(label) {
+  if (isRecite.value) return (current.value.correct_answer || '').includes(label) ? '✓' : ''
   const f = exam.value.mode === 'practice' ? feedback.value[current.value.seq] : null
   if (!f) return ''
   if (f.correct_answer.includes(label)) return '✓'
@@ -224,7 +267,7 @@ function toggleSet(seq, label) {
 
 function onOption(label) {
   const q = current.value
-  if (!q || !q.seq) return
+  if (!q || !q.seq || isRecite.value) return
   if (exam.value.mode === 'practice') {
     if (feedback.value[q.seq] || checking.value === q.seq) return   // 已判分/判分中锁定
     if (q.multi) {
@@ -349,10 +392,16 @@ function onAutoNextChange(v) {
 }
 
 // ===== 导航 =====
+function markViewed() {
+  if (!isRecite.value) return
+  const seq = current.value.seq
+  if (seq && !viewed.value[seq]) viewed.value = { ...viewed.value, [seq]: true }
+}
 function goto(i) {
   cancelPending()
   finishing.value = false
   idx.value = i
+  markViewed()
   sheetOpen.value = false
   window.scrollTo({ top: 0, behavior: 'auto' })
 }
@@ -369,6 +418,13 @@ function onKeydown(e) {
   const q = current.value
   if (!q || !q.seq) return
   const key = e.key.toLowerCase()
+  // 背题模式：无选项作答，仅切题 / 下一题 / 标记
+  if (isRecite.value) {
+    if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nextQ() }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); prevQ() }
+    else if (key === 'm') { e.preventDefault(); toggleMark() }
+    return
+  }
   let label = ''
   if (/^[a-e]$/.test(key)) label = key.toUpperCase()
   else if (/^[1-5]$/.test(key)) { const i = Number(key) - 1; if (q.options[i]) label = q.options[i].label }
@@ -405,7 +461,7 @@ function startTimer() {
 
 // ===== 交卷 / 退出 =====
 function askSubmit() {
-  if (submitting.value || !exam.value) return
+  if (submitting.value || !exam.value || isRecite.value) return
   cancelPending()
   const blank = exam.value.total - answeredCount.value
   const viewedOnly = exam.value.mode === 'practice'
@@ -428,7 +484,7 @@ function askSubmit() {
 }
 
 async function doSubmit() {
-  if (submitting.value) return
+  if (submitting.value || isRecite.value) return
   submitting.value = true
   try {
     const payload = exam.value.questions.map(q => ({ seq: q.seq, answer: answers.value[q.seq] || '' }))
@@ -487,13 +543,15 @@ function persist() {
   saveActive({
     exam_id: exam.value.exam_id, mode: exam.value.mode, total: exam.value.total,
     answers: answers.value, idx: idx.value, marked: marked.value,
+    viewed: isRecite.value ? viewed.value : {},
     started_at: exam.value.started_at, expires_at: exam.value.expires_at,
-    answered: answeredCount.value,
+    answered: progressCount.value,
   })
 }
-watch([answers, idx, feedback, marked], persist, { deep: true })
+watch([answers, idx, feedback, marked, viewed], persist, { deep: true })
 
 onMounted(() => {
+  markViewed()
   startTimer()
   rejudgePending()
   persist()

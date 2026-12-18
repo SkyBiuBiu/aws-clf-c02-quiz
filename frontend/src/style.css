@@ -248,10 +248,10 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .resume-info b { font-size: 14px; color: var(--orange-dark); }
 .resume-actions { display: flex; gap: 8px; }
 
-.quick-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+.quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
 .quick-card {
   display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer;
-  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 15px 18px;
+  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px;
   font-family: inherit; color: var(--ink); transition: all .15s;
 }
 .quick-card:hover { border-color: var(--orange); box-shadow: 0 4px 14px rgba(236,114,17,.14); transform: translateY(-1px); }
@@ -259,7 +259,7 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .quick-card:first-child { background: linear-gradient(135deg, #fff8f0, #fff); border-color: #f3c294; }
 .quick-title { font-size: 16px; font-weight: 700; }
 .quick-card:first-child .quick-title { color: var(--orange-dark); }
-.quick-desc { font-size: 12px; color: var(--muted); }
+.quick-desc { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
 
 /* ===== 配置 ===== */
 .setup .cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
@@ -359,6 +359,14 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .lg.marked { background: #722ed1; border-color: #722ed1; border-radius: 50%; }
 .sheet-actions { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
 .sheet-backdrop { display: none; }
+
+/* 背题模式：正确选项保持绿色高亮，选项不可点选；解析始终完整展开 */
+.recite-mode .option { cursor: default; }
+.recite-mode .option:not(.correct):hover { border-color: var(--line); background: #fff; }
+.recite-feedback .fb-head { margin-bottom: 10px; }
+.recite-feedback .fb-head b.ok { color: var(--ok); }
+
+.recite-feedback .explain-inner p { overflow-wrap: anywhere; }
 
 /* 题面：即时反馈 / 解析 / 操作条 */
 .inline-feedback {
@@ -468,6 +476,7 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 /* ===== 响应式 ===== */
 @media (max-width: 1023px) {
   .main:has(.exam-shell) { max-width: 960px; }
+  .quick-row { grid-template-columns: repeat(2, 1fr); }
   .exam-layout { grid-template-columns: 1fr; gap: 0; }
   .sheet-toggle { display: inline-flex; }
   .sheet-col {

@@ -115,6 +115,14 @@ def _question_public(q: dict) -> dict:
     }
 
 
+def _question_with_answer(q: dict) -> dict:
+    """背题模式专用：直接附带正确选项字母与解析（exam/practice 不返回，避免泄题）"""
+    out = _question_public(q)
+    out["correct_answer"] = _norm(q["answer"])
+    out["explain"] = q.get("explain", "")
+    return out
+
+
 class SubmitIn(BaseModel):
     device_id: str
     seq: int
@@ -126,7 +134,7 @@ class ExamCreateIn(BaseModel):
     device_id: str
     count: int = 0            # 0 = 全量
     domain: str = ""          # 空 = 全部考域
-    mode: str = "exam"        # exam=交卷后出分 / practice=每题即反馈
+    mode: str = "exam"        # exam=交卷后出分 / practice=每题即反馈 / recite=背题直接看答案解析
     limit_min: float = 0     # 0 = 不限时（容错小数，服务端取整）
     seqs: list = []           # 指定题号列表（错题重练），非空时忽略 count/domain/order/only
     scope: str = ""           # 组卷来源标记，如 '错题重练'
@@ -249,9 +257,11 @@ def check(inp: SubmitIn):
 @app.post("/api/exam/create")
 def exam_create(inp: ExamCreateIn):
     """创建试卷：范围/考域/顺序/只刷未做/只刷错题，返回题目（不含答案），落 exams/exam_items"""
+    mode = inp.mode if inp.mode in ("exam", "practice", "recite") else "exam"
+    is_recite = mode == "recite"
     now = _now()
     now_epoch = int(time.time())
-    limit_min = max(0, int(inp.limit_min or 0))
+    limit_min = 0 if is_recite else max(0, int(inp.limit_min or 0))
     expires_at = now_epoch + limit_min * 60 if limit_min > 0 else None
 
     with _db() as c:
@@ -304,7 +314,7 @@ def exam_create(inp: ExamCreateIn):
         c.execute(
             "INSERT INTO exams(exam_id,device_id,scope,mode,total,duration_sec,limit_min,started_at,expires_at) "
             "VALUES(?,?,?,?,?,?,?,?,?)",
-            (exam_id, inp.device_id, scope, inp.mode, count, 0,
+            (exam_id, inp.device_id, scope, mode, count, 0,
              limit_min if limit_min > 0 else None, now, expires_at))
         for q in picked:
             c.execute(
@@ -312,11 +322,11 @@ def exam_create(inp: ExamCreateIn):
                 (exam_id, q["seq"], _norm(q["answer"])))
 
     return {
-        "exam_id": exam_id, "mode": inp.mode, "total": count,
+        "exam_id": exam_id, "mode": mode, "total": count,
         "limit_min": limit_min if limit_min > 0 else None,
         "domain": inp.domain, "order": order, "only": only, "scope": scope,
         "started_at": now, "expires_at": expires_at,
-        "questions": [_question_public(q) for q in picked],
+        "questions": [(_question_with_answer(q) if is_recite else _question_public(q)) for q in picked],
     }
 
 
@@ -334,12 +344,13 @@ def exam_paper(exam_id: str, device_id: str):
         rows = c.execute(
             "SELECT seq FROM exam_items WHERE exam_id=? ORDER BY rowid", (exam_id,)).fetchall()
     picked = [QMAP[r["seq"]] for r in rows if r["seq"] in QMAP]
+    is_recite = exam["mode"] == "recite"
     return {
         "exam_id": exam_id, "mode": exam["mode"], "total": exam["total"],
         "limit_min": exam["limit_min"], "domain": "",
         "scope": exam["scope"],
         "started_at": exam["started_at"], "expires_at": exam["expires_at"],
-        "questions": [_question_public(q) for q in picked],
+        "questions": [(_question_with_answer(q) if is_recite else _question_public(q)) for q in picked],
     }
 
 
@@ -352,6 +363,8 @@ def exam_submit(inp: ExamSubmitIn):
             raise HTTPException(404, "试卷不存在")
         if exam["device_id"] != inp.device_id:
             raise HTTPException(403, "设备不匹配")
+        if exam["mode"] == "recite":
+            raise HTTPException(400, "背题模式无需提交试卷")
         if exam["submitted_at"]:
             raise HTTPException(400, "该试卷已提交")
 
@@ -412,11 +425,11 @@ def exams(device_id: str, page: int = 1, size: int = 20):
     """考试历史列表（只含已交卷的，未交卷/已放弃的不出现）"""
     page = max(1, page); size = min(100, max(1, size))
     with _db() as c:
-        total = c.execute("SELECT COUNT(*) FROM exams WHERE device_id=? AND submitted_at IS NOT NULL",
-                          (device_id,)).fetchone()[0]
+        total = c.execute("SELECT COUNT(*) FROM exams WHERE device_id=? AND submitted_at IS NOT NULL "
+                          "AND mode != 'recite'", (device_id,)).fetchone()[0]
         rows = c.execute(
             "SELECT exam_id,scope,mode,total,correct,duration_sec,limit_min,started_at,submitted_at "
-            "FROM exams WHERE device_id=? AND submitted_at IS NOT NULL "
+            "FROM exams WHERE device_id=? AND submitted_at IS NOT NULL AND mode != 'recite' "
             "ORDER BY submitted_at DESC, rowid DESC LIMIT ? OFFSET ?",
             (device_id, size, (page - 1) * size)).fetchall()
     return {"total": total, "page": page, "size": size, "items": [dict(r) for r in rows]}

@@ -45,13 +45,13 @@
       <!-- 未完成试卷恢复 -->
       <section v-if="resume" class="resume-bar">
         <div class="resume-info">
-          <b>存在未完成的试卷</b>
-          <span>{{ resume.mode === 'exam' ? '考试模式' : '练习模式' }} · 已作答 {{ resume.answered || 0 }} / {{ resume.total }}
-            <template v-if="resumeExpired"> · 已超时，继续作答后将自动提交试卷</template></span>
+          <b>存在未完成的{{ resume.mode === 'recite' ? '背题' : '试卷' }}</b>
+          <span>{{ modeLabel(resume.mode) }} · {{ resume.mode === 'recite' ? '已看' : '已作答' }} {{ resume.answered || 0 }} / {{ resume.total }}
+            <template v-if="resume.mode !== 'recite' && resumeExpired"> · 已超时，继续作答后将自动提交试卷</template></span>
         </div>
         <div class="resume-actions">
-          <a-button type="primary" size="small" :disabled="starting" @click="resumeExam">继续答题</a-button>
-          <a-button size="small" :disabled="starting" @click="discardResume">放弃试卷</a-button>
+          <a-button type="primary" size="small" :disabled="starting" @click="resumeExam">{{ resume.mode === 'recite' ? '继续背题' : '继续答题' }}</a-button>
+          <a-button size="small" :disabled="starting" @click="discardResume">放弃{{ resume.mode === 'recite' ? '背题' : '试卷' }}</a-button>
         </div>
       </section>
 
@@ -63,11 +63,15 @@
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('seq')">
           <span class="quick-title">顺序练习</span>
-          <span class="quick-desc">719 题 · 不限时 · 练习模式 · 按题号顺序</span>
+          <span class="quick-desc">719 题 · 不限时 · 练习模式 · 顺序出题</span>
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('sprint')">
           <span class="quick-title">快速练习</span>
           <span class="quick-desc">20 题 · 不限时 · 练习模式 · 随机出题</span>
+        </button>
+        <button type="button" class="quick-card" :disabled="starting" @click="quickStart('recite')">
+          <span class="quick-title">背题模式</span>
+          <span class="quick-desc">719 题 · 不限时 · 直接看答案解析</span>
         </button>
       </section>
 
@@ -103,7 +107,7 @@
           </div>
           <div class="cfg-item">
             <label>时间限制</label>
-            <a-select v-model="cfg.limit_min">
+            <a-select v-model="cfg.limit_min" :disabled="cfg.mode === 'recite'">
               <a-option :value="0">不限时</a-option>
               <a-option :value="30">30 分钟</a-option>
               <a-option :value="60">60 分钟</a-option>
@@ -117,6 +121,7 @@
             <a-select v-model="cfg.mode">
               <a-option value="exam">考试模式（提交试卷后统一评分）</a-option>
               <a-option value="practice">练习模式（逐题即时反馈）</a-option>
+              <a-option value="recite">背题模式（直接展示答案与解析）</a-option>
             </a-select>
           </div>
           <div class="cfg-item">
@@ -128,14 +133,14 @@
           </div>
         </div>
         <div class="cfg-note">
-          <a-tag :color="cfg.mode === 'exam' ? 'orange' : 'blue'">{{ cfg.mode === 'exam' ? '考试模式' : '练习模式' }}</a-tag>
+          <a-tag :color="cfg.mode === 'exam' ? 'orange' : (cfg.mode === 'recite' ? 'green' : 'blue')">{{ modeLabel(cfg.mode) }}</a-tag>
           <span>{{ modeDesc }}</span>
         </div>
         <div class="actions">
           <a-button type="primary" size="large" :loading="starting" :disabled="starting" @click="startExam()">
-            {{ cfg.mode === 'exam' ? '开始考试' : '开始练习' }}
+            {{ cfg.mode === 'exam' ? '开始考试' : (cfg.mode === 'recite' ? '开始背题' : '开始练习') }}
           </a-button>
-          <span class="hint">{{ effectiveCount }} 题 · {{ cfg.limit_min === 0 ? '不限时' : effectiveMin + ' 分钟' }} · {{ cfg.order === 'seq' ? '顺序出题' : '随机出题' }} · {{ onlyLabel }}</span>
+          <span class="hint">{{ effectiveCount }} 题 · {{ cfg.mode === 'recite' || cfg.limit_min === 0 ? '不限时' : effectiveMin + ' 分钟' }} · {{ cfg.order === 'seq' ? '顺序出题' : '随机出题' }} · {{ onlyLabel }}</span>
         </div>
         <div v-if="setupErr" class="err">{{ setupErr }}</div>
       </section>
@@ -153,7 +158,7 @@
               <tbody>
                 <tr v-for="e in history" :key="e.exam_id">
                   <td>{{ fmtScope(e) }}</td>
-                  <td>{{ e.mode === 'exam' ? '考试' : '练习' }}</td>
+                  <td>{{ modeShort(e.mode) }}</td>
                   <td :class="e.correct / e.total >= 0.7 ? 'ok' : 'bad'">{{ e.correct }}/{{ e.total }}</td>
                   <td>{{ fmtDur(e.duration_sec) }}</td>
                   <td class="time">{{ e.submitted_at || e.started_at }}</td>
@@ -177,7 +182,7 @@
     <!-- ================= 答题 ================= -->
     <ExamRunner v-else-if="phase === 'doing'" :key="runnerKey" :exam="exam"
                 :initial-answers="resumeAnswers" :initial-idx="resumeIdx"
-                :initial-marked="resumeMarked"
+                :initial-marked="resumeMarked" :initial-viewed="resumeViewed"
                 @done="onDone" @exit="onExit" />
 
     <!-- ================= 成绩单 ================= -->
@@ -196,7 +201,7 @@
         </div>
         <div class="score-meta">
           <span>用时 <b>{{ fmtDur(result.duration_sec) }}</b></span>
-          <span>模式 <b>{{ exam?.mode === 'exam' ? '考试' : '练习' }}</b></span>
+          <span>模式 <b>{{ modeShort(exam?.mode) }}</b></span>
           <span>范围 <b>{{ result.total }} 题</b></span>
         </div>
       </section>
@@ -237,7 +242,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, Message } from '@arco-design/web-vue'
 import ExamRunner from '../components/ExamRunner.vue'
@@ -268,6 +273,7 @@ const exam = ref(null)
 const resumeAnswers = ref({})
 const resumeIdx = ref(0)
 const resumeMarked = ref({})
+const resumeViewed = ref({})
 const runnerKey = ref(0)
 const result = ref(null)
 const resultFromHistory = ref(false)
@@ -281,11 +287,16 @@ const resumeExpired = ref(false)
 
 const rawCount = computed(() => cfg.value.count === -1 ? (cfg.value.custom || 0) : cfg.value.count)
 const effectiveCount = computed(() => rawCount.value || meta.value.total || 719)
-const effectiveMin = computed(() => cfg.value.limit_min === -1 ? (cfg.value.customMin || 0) : cfg.value.limit_min)
+const effectiveMin = computed(() => {
+  if (cfg.value.mode === 'recite') return 0
+  return cfg.value.limit_min === -1 ? (cfg.value.customMin || 0) : cfg.value.limit_min
+})
 const onlyLabel = computed(() => ({ all: '全部题目', unanswered: '仅未作答题目', wrong: '仅错题' })[cfg.value.only] || '全部题目')
-const modeDesc = computed(() => cfg.value.mode === 'exam'
-  ? '答题过程中不显示正误，提交试卷后统一生成成绩单与解析，模拟真实考试环境。'
-  : '单选题选择后即时评分：回答正确将自动进入下一题，回答错误则展开解析；多选题需选择全部选项后点击「确认答案」进行评分；点击「查看解析」将按未作答计分。')
+const modeDesc = computed(() => {
+  if (cfg.value.mode === 'exam') return '答题过程中不显示正误，提交试卷后统一生成成绩单与解析，模拟真实考试环境。'
+  if (cfg.value.mode === 'recite') return '直接展示每题正确选项与完整解析，不计分、不写入答题记录与错题本；可顺序或随机浏览，刷新后可从原题继续。'
+  return '单选题选择后即时评分：回答正确将自动进入下一题，回答错误则展开解析；多选题需选择全部选项后点击「确认答案」进行评分；点击「查看解析」将按未作答计分。'
+})
 const filteredResults = computed(() =>
   reviewFilter.value === 'wrong' ? (result.value?.results || []).filter(r => !r.correct) : (result.value?.results || []))
 const resultTitle = computed(() => {
@@ -293,6 +304,25 @@ const resultTitle = computed(() => {
   return exam.value?.mode === 'practice' ? '练习结果' : '考试结果'
 })
 const historyPages = computed(() => Math.max(1, Math.ceil(historyTotal.value / historySize)))
+
+// 背题模式：强制不限时；切回其他模式时恢复上一次的时长选择
+let prevLimit = null
+watch(() => cfg.value.mode, (m, old) => {
+  if (m === 'recite') {
+    if (old !== 'recite' && cfg.value.limit_min !== 0) prevLimit = cfg.value.limit_min
+    cfg.value.limit_min = 0
+  } else if (old === 'recite' && cfg.value.limit_min === 0 && prevLimit !== null) {
+    cfg.value.limit_min = prevLimit
+    prevLimit = null
+  }
+})
+
+function modeLabel(m) {
+  return m === 'exam' ? '考试模式' : (m === 'recite' ? '背题模式' : '练习模式')
+}
+function modeShort(m) {
+  return m === 'exam' ? '考试' : (m === 'recite' ? '背题' : '练习')
+}
 
 function fmtDur(sec) {
   sec = Number(sec || 0)
@@ -339,7 +369,7 @@ async function refreshStats() {
 function checkResume() {
   const a = loadActive()
   resume.value = a
-  resumeExpired.value = !!(a && a.expires_at && a.expires_at <= Math.floor(Date.now() / 1000))
+  resumeExpired.value = !!(a && a.mode !== 'recite' && a.expires_at && a.expires_at <= Math.floor(Date.now() / 1000))
 }
 
 // ===== 未完成试卷恢复 =====
@@ -359,6 +389,7 @@ async function resumeExam() {
     resumeAnswers.value = a.answers || {}
     resumeIdx.value = a.idx || 0
     resumeMarked.value = a.marked || {}
+    resumeViewed.value = a.viewed || {}
     runnerKey.value++
     resume.value = null
     phase.value = 'doing'
@@ -369,9 +400,11 @@ async function resumeExam() {
   }
 }
 function discardResume() {
+  const a0 = loadActive()
+  const recite = a0?.mode === 'recite'
   Modal.confirm({
-    title: '放弃未完成的试卷？',
-    content: '已作答内容将被清除，本次试卷作废（不计成绩，不保存答题记录）。',
+    title: `放弃未完成的${recite ? '背题' : '试卷'}？`,
+    content: recite ? '已看进度将被清除，本次背题会话结束（不计分、不保存答题记录）。' : '已作答内容将被清除，本次试卷作废（不计成绩，不保存答题记录）。',
     okText: '放弃', cancelText: '取消',
     okButtonProps: { status: 'danger' },
     onBeforeOk: async () => {
@@ -392,16 +425,20 @@ const QUICK_PRESETS = {
   real: { title: '全真模拟', desc: '65 题 · 90 分钟 · 考试模式 · 随机出题', preset: { count: 65, limit_min: 90, mode: 'exam', order: 'random', only: 'all', domain: '' } },
   seq: { title: '顺序练习', desc: '719 题 · 不限时 · 练习模式 · 按题号顺序', preset: { count: 0, limit_min: 0, mode: 'practice', order: 'seq', only: 'all', domain: '' } },
   sprint: { title: '快速练习', desc: '20 题 · 不限时 · 练习模式 · 随机出题', preset: { count: 20, limit_min: 0, mode: 'practice', order: 'random', only: 'all', domain: '' } },
+  recite: { title: '背题模式', desc: '719 题 · 不限时 · 直接展示正确选项与解析 · 按题号顺序', preset: { count: 0, limit_min: 0, mode: 'recite', order: 'seq', only: 'all', domain: '' } },
 }
 // 快捷入口统一二次确认，不直接进入刷题界面
 function quickStart(kind) {
   if (starting.value) return
   const p = QUICK_PRESETS[kind]
   if (!p) return
+  const tip = p.preset.mode === 'exam'
+    ? '；考试模式下中途退出将不保存成绩'
+    : (p.preset.mode === 'recite' ? '；背题不计分、不写入答题记录，退出即结束本次背题' : '')
   Modal.confirm({
     title: `开始${p.title}？`,
-    content: `${p.desc}。确认后将立即生成试卷并进入答题${p.preset.mode === 'exam' ? '；考试模式下中途退出将不保存成绩' : ''}。`,
-    okText: '开始',
+    content: `${p.desc}。确认后将立即生成${p.preset.mode === 'recite' ? '背题列表' : '试卷'}并进入${p.preset.mode === 'recite' ? '背题' : '答题'}${tip}。`,
+    okText: p.preset.mode === 'recite' ? '开始背题' : '开始',
     cancelText: '取消',
     onOk: () => {
       Object.assign(cfg.value, p.preset)
@@ -439,7 +476,8 @@ async function doStart() {
   const min = effectiveMin.value
   if (cfg.value.count === -1 && (!raw || raw < 1)) { setupErr.value = '自定义题数必须大于 0'; return }
   if (cfg.value.count !== 0 && cfg.value.count !== -1 && raw < 1) { setupErr.value = '题数必须大于 0'; return }
-  if (cfg.value.limit_min === -1 && (!min || min < 1)) { setupErr.value = '自定义时长必须大于 0 分钟'; return }
+  const recite = cfg.value.mode === 'recite'
+  if (!recite && cfg.value.limit_min === -1 && (!min || min < 1)) { setupErr.value = '自定义时长必须大于 0 分钟'; return }
   starting.value = true
   try {
     const r = await fetch('/api/exam/create', {
@@ -449,7 +487,7 @@ async function doStart() {
         device_id: device, count: Math.round(raw),
         domain: cfg.value.domain,
         mode: cfg.value.mode,
-        limit_min: Math.round(min),
+        limit_min: recite ? 0 : Math.round(min),
         order: cfg.value.order,
         only: cfg.value.only,
       }),
@@ -466,6 +504,7 @@ async function doStart() {
     resumeAnswers.value = {}
     resumeIdx.value = 0
     resumeMarked.value = {}
+    resumeViewed.value = {}
     runnerKey.value++
     result.value = null
     resultFromHistory.value = false
@@ -599,6 +638,7 @@ onMounted(async () => {
       resumeAnswers.value = {}
       resumeIdx.value = 0
       resumeMarked.value = {}
+      resumeViewed.value = {}
       runnerKey.value++
       phase.value = 'doing'
       resume.value = null

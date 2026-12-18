@@ -1,8 +1,8 @@
 <template>
   <div class="sheet">
     <div class="sheet-head">
-      <b>答题卡</b>
-      <span class="sheet-stat">已作答 {{ answeredCount }} / {{ questions.length }}</span>
+      <b>{{ isRecite ? '背题卡' : '答题卡' }}</b>
+      <span class="sheet-stat">{{ isRecite ? '已看' : '已作答' }} {{ isRecite ? viewedCount : answeredCount }} / {{ questions.length }}</span>
       <button type="button" class="sheet-close" title="关闭答题卡" @click="$emit('close')">✕</button>
     </div>
 
@@ -12,7 +12,7 @@
           <span class="sg-arrow">{{ isOpen(gi) ? '▾' : '▸' }}</span>
           <span class="sg-range">{{ g.start + 1 }}–{{ g.end + 1 }}</span>
           <span class="sg-meta">
-            已作答 {{ g.done }}
+            {{ isRecite ? '已看' : '已作答' }} {{ g.done }}
             <template v-if="mode === 'practice'"> · <i class="ok">✓{{ g.right }}</i> <i class="bad">✗{{ g.wrong }}</i></template>
           </span>
         </button>
@@ -25,19 +25,30 @@
     </div>
 
     <div class="sheet-legend">
-      <span><i class="lg done"></i>已作答</span>
-      <span><i class="lg"></i>未作答</span>
-      <template v-if="mode === 'practice'">
-        <span><i class="lg right"></i>正确</span>
-        <span><i class="lg wrong"></i>错误</span>
+      <template v-if="isRecite">
+        <span><i class="lg done"></i>已看</span>
+        <span><i class="lg"></i>未看</span>
+      </template>
+      <template v-else>
+        <span><i class="lg done"></i>已作答</span>
+        <span><i class="lg"></i>未作答</span>
+        <template v-if="mode === 'practice'">
+          <span><i class="lg right"></i>正确</span>
+          <span><i class="lg wrong"></i>错误</span>
+        </template>
       </template>
       <span><i class="lg cur"></i>当前</span>
       <span><i class="lg marked"></i>标记</span>
     </div>
 
     <div class="sheet-actions">
-      <a-button type="primary" long :loading="submitting" @click="$emit('submit')">提交试卷</a-button>
-      <a-button long @click="$emit('exit')">退出答题</a-button>
+      <template v-if="isRecite">
+        <a-button long @click="$emit('exit')">退出背题</a-button>
+      </template>
+      <template v-else>
+        <a-button type="primary" long :loading="submitting" @click="$emit('submit')">提交试卷</a-button>
+        <a-button long @click="$emit('exit')">退出答题</a-button>
+      </template>
     </div>
   </div>
 </template>
@@ -51,11 +62,13 @@ const props = defineProps({
   answers: { type: Object, default: () => ({}) },
   feedback: { type: Object, default: () => ({}) },
   marked: { type: Object, default: () => ({}) },
+  viewed: { type: Object, default: () => ({}) },   // 背题模式：seq -> 是否已看过
   currentIdx: { type: Number, default: 0 },
   mode: { type: String, default: 'exam' },
   submitting: { type: Boolean, default: false },
 })
 defineEmits(['jump', 'submit', 'exit', 'close'])
+const isRecite = computed(() => props.mode === 'recite')
 
 // 展开的段索引集合：题量 ≤ 50 只有一段默认展开；全量 719 只展开当前题所在段
 const openSet = ref(new Set([0]))
@@ -75,6 +88,7 @@ function toggleGroup(i) {
 }
 
 function statusOf(seq) {
+  if (props.mode === 'recite') return props.viewed[seq] ? 'done' : ''
   const fb = props.feedback[seq]
   const ans = props.answers[seq] || ''
   if (props.mode === 'practice') {
@@ -92,6 +106,8 @@ function cellClass(i) {
 
 const answeredCount = computed(() =>
   props.questions.filter(q => (props.answers[q.seq] || '').length || props.feedback[q.seq]).length)
+const viewedCount = computed(() =>
+  props.questions.filter(q => props.viewed[q.seq]).length)
 
 const groupList = computed(() => {
   const out = []
