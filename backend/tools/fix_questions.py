@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""题库文本修正主脚本：按「P0 补丁 → 专有名词归一 → 排版清洗 → 润色规则 → 解析风格重写」
-五步处理 backend/questions.json，并输出改动统计。
+"""题库文本修正主脚本：按「P0 补丁 → 专有名词归一 → 排版清洗 → 润色规则 → 解析风格重写 → 术语校订」
+六步处理 backend/questions.json，并输出改动统计。
 
 「解析风格重写」以 tools/style_rewrites.json 为准，覆盖全部 719 题的 explain：
 首句点明正确服务/概念 → 一句排除干扰项 → 以「因此选 X。」收尾（多选按字母序「因此选 A、E。」）。
@@ -16,6 +16,7 @@ sys.path.insert(0, HERE)
 
 from p0_patch import P0
 from aws_terms import FIX, EXPAND, REGEX_FIX, POLISH
+from term_fixes import apply_term_fixes
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -195,6 +196,23 @@ def main():
             q['explain'] = new
             rewritten += 1
     print(f'解析风格重写：{rewritten} 题更新，共 {len(style)} 条')
+
+    # 3.5) 术语校订：把机翻/非官方 AWS 中文表述统一为官方术语（term_fixes.py，幂等）
+    tfix = 0
+    for q in qs:
+        for key in ('stem', 'explain'):
+            nv = apply_term_fixes(q[key])
+            if nv != q[key]:
+                q[key] = nv
+                tfix += 1
+        opts = []
+        for k, v in q['options']:
+            nv = apply_term_fixes(v)
+            if nv != v:
+                tfix += 1
+            opts.append([k, nv])
+        q['options'] = opts
+    print(f'术语校订：{tfix} 处字段更新')
 
     # 4) 打印统计
     print('P0 补丁题数:', log['p0'])

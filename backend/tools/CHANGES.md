@@ -81,6 +81,56 @@
 - 逐条核对：非 explain 字段与 v1.0.11 差异 0 处；719 条均以「因此选 X。」准确收尾；无禁用词
 - 本地回归：`smoke3.py` 59/59、`smoke4.py` 18/18 通过（后端加载新题库）
 
+## 八、术语校订（`term_fixes.py`，全库逐题排查）
+
+起因：#4 选项 C「让 EC2 实例**假定角色**以获取上传文件的权限」为机翻（IAM assume role 官方中文为「代入角色 / 担任角色」）。随后对全库 719 题的 `stem`、`options`、`explain` 做术语排查，统一为 AWS 中文文档（docs.amazonaws.cn / docs.amazonaws.com/zh_cn）常用译法；`seq / orig / domain / answer` 未动。
+
+- 涉及范围：191 题，其中 `stem` 101 处、选项 98 个字段、`explain` 104 处
+- 新增 `backend/tools/term_fixes.py`（有序替换表，长串在前、幂等），`fix_questions.py` 在风格重写之后新增第 3.5 步「术语校订」；`style_rewrites.json` 同步应用同一张表
+
+| 原表述（机翻 / 非官方） | 校订后（官方常用） | 说明 |
+| --- | --- | --- |
+| 假定角色（#4 C 等） | 代入角色 | IAM assume a role |
+| 密钥和访问密钥 | 访问密钥 ID 和秘密访问密钥 | 访问密钥由 Access Key ID + Secret Access Key 组成（#4 A/B、#696 B） |
+| 机器虚拟机（#698 A） | 虚拟化管理程序 | hypervisor |
+| 登录区域和网络管理（#336 A） | 着陆区与网络管理 | AMS landing zone |
+| 应用程序组合器（#205 C） | 无服务器应用可视化设计工具 | AWS Application Composer 无官方中文名，改为英文名 + 功能说明 |
+| AWS CloudFormation（云形成） | AWS CloudFormation | CloudFormation 不译 |
+| EC2 图像构建器 / EC2 镜像构建器 | Amazon EC2 Image Builder（EC2 映像构建器） | EC2 Image Builder / AMI 用「映像」（#98、#619 等） |
+| 机器镜像（AMI）/ EC2 镜像 / 服务器镜像 / 预装防火墙的镜像 / 构建镜像 | 机器映像 / EC2 映像 / 服务器映像 / 预装防火墙的映像 / 构建映像 | 同上；容器镜像与流量镜像仍保留「镜像」（#428、#588、#607） |
+| 竞价实例 / 竞价实例舰队（#17 D 等） | 竞价型实例 / 竞价型实例集 | Spot Instances / Spot Fleet（全库 37 题） |
+| 边缘位置 | 边缘站点 | CloudFront edge location（含 #125 B 选项与解析） |
+| CloudFront 位置 | 边缘站点 | #125 B / explain |
+| 可用区域 | 可用区 | Availability Zone（#311、#322 等） |
+| 生命周期政策 / 存储桶政策 / 数据保护政策 | …策略 | policy 在 AWS 语境为「策略」（#348、#577 等） |
+| 帐户 | 账户 | #650 B/E 等 |
+| 身份提供者 （IdP） | 身份提供商（IdP） | identity provider（#342、#416） |
+| 技术账户经理 / 技术支持账户经理 / AWS 账户经理 | 技术客户经理 / 技术客户经理 / AWS 客户经理 | Technical Account Manager（TAM）（#115、#470、#483、#502、#667、#686） |
+| 来宾操作系统 | 客户操作系统 | guest OS（#8、#112、#134、#201 等） |
+| 放置组 | 置放群组 | placement group（#405、#482、#652） |
+| 合适尺寸 / 正确尺寸 / 正确规模 | 合理调整规模 | rightsizing（#86、#196、#288、#338、#344、#360、#633） |
+| 服务限制 | 服务配额 | Service Quotas 现用名（#108、#500、#554、#668 等） |
+| 共址环境 | 主机托管环境 | colocation（#52） |
+| 共享责任 | 责任共担 | Shared Responsibility Model（全库 41 题） |
+| 运营卓越 | 卓越运营 | Well-Architected 支柱「卓越运营」（全库 14 处） |
+| 虚拟专用网关（#385 A） | 虚拟私有网关 | Virtual Private Gateway，与题库其余处及官方文档一致 |
+| 弹性网卡（#80、#359） | 弹性网络接口 | Elastic Network Interface |
+| VPC 终端节点（#450 B） | VPC 端点 | VPC endpoint |
+| 资源标记 / 实施强制标记（#89 A、#178、#634 E 等） | 资源标签 / 强制实施标签 | AWS 中文文档用「标签」；SAML「安全断言标记语言」不受影响（#147） |
+| Amazon Elastic 容器服务（#107 B） | 亚马逊弹性容器服务（Amazon ECS） | 官方中文名 |
+| AWSShared（#472 stem） | AWS Shared | 英文粘连笔误 |
+| AmazonEBS（#199 stem） | Amazon EBS | 英文粘连笔误 |
+
+- 顺带修正的机翻语病：
+  - 「哪家 AWS 服务」→「哪个 AWS 服务」：全库 49 题题干（Which AWS service 误用量词「家」，如 #81、#82、#84、#91、#192、#193 等）；「哪家公司」保留
+  - #178 解析「使用标签为资源标签业务部门、环境和应用程序」→「使用标签为资源添加业务部门、环境和应用程序等标记」
+  - #288 题干/解析「免费提供 Amazon EC2 资源的合理调整规模建议」→「免费提供关于 Amazon EC2 资源的合理调整规模建议」
+- 有意保留、未改动的用法：
+  - 容器镜像 / 流量镜像（#428、#588、#607）；镜像在非 EC2 镜像语境下不改
+  - 「退休 / 重新托管 / 重构 / 重新平台化 / 重新购买」等迁移策略用词（AWS 官方迁移策略有「淘汰 / 退休」两说）
+  - 「自动扩展」（EC2 Auto Scaling 旧称，含泛指的动词用法「自动扩展吞吐量」）待定，未统一改为「自动扩缩」
+  - 验证方式：`fix_questions.py` 连续运行哈希一致（幂等）；`validate_questions.py --orig questions.v1.bak.json` 全部通过；`smoke3.py` 59/59、`smoke4.py` 18/18 通过
+
 ## 复现
 
 ```bash
