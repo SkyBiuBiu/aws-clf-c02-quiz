@@ -11,11 +11,11 @@
 
     <section class="panel">
       <div class="filter-line">
-        <select v-model="domain" @change="reload(1)">
-          <option value="">全部考域</option>
-          <option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</option>
-        </select>
-        <button v-if="items.length" @click="repractice" class="btn">重练本页错题</button>
+        <a-select v-model="domain" style="width: 260px" @change="reload(1)">
+          <a-option value="">全部考域</a-option>
+          <a-option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</a-option>
+        </a-select>
+        <a-button type="primary" :disabled="!items.length" @click="repractice">重练本页错题</a-button>
       </div>
 
       <div v-if="loading" class="loading">加载中…</div>
@@ -24,25 +24,26 @@
         <div v-for="q in items" :key="q.seq" class="wrong-item">
           <div class="wrong-head">
             <span class="q-no">#{{ q.seq }}</span>
-            <span class="badge domain-badge">{{ q.domain }}</span>
-            <span class="badge bad">错 {{ q.wrong_cnt }} 次</span>
+            <a-tag color="arcoblue" size="small">{{ q.domain }}</a-tag>
+            <a-tag :color="q.multi ? 'orangered' : 'gray'" size="small">{{ q.multi ? '多选' : '单选' }}</a-tag>
+            <a-tag color="red" size="small">错 {{ q.wrong_cnt }} 次</a-tag>
             <span class="time">{{ q.last_wrong_at }}</span>
           </div>
           <p class="stem small">{{ q.stem }}</p>
           <div class="ans-line">
-            <span>你的答案 <b class="bad">{{ q.user_answer || '未作答' }}</b></span>
-            <span>正确答案 <b class="answer">{{ q.correct_answer }}</b></span>
+            <span>你的答案 <b class="bad">{{ fmtAns(q.user_answer) }}</b></span>
+            <span>正确答案 <b class="answer">{{ fmtAns(q.correct_answer) }}</b></span>
           </div>
           <div class="wrong-actions">
-            <router-link :to="'/q/' + q.seq" class="btn ghost small-btn">去看题</router-link>
-            <button @click="master(q.seq)" class="btn ghost small-btn">标记已掌握</button>
+            <a-button size="small" @click="$router.push('/q/' + q.seq)">去看题</a-button>
+            <a-button size="small" @click="master(q.seq)">标记已掌握</a-button>
           </div>
         </div>
 
         <div class="pager">
-          <button :disabled="page <= 1" @click="reload(page - 1)" class="btn ghost">上一页</button>
+          <a-button size="small" :disabled="page <= 1" @click="reload(page - 1)">上一页</a-button>
           <span>第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 题</span>
-          <button :disabled="page >= totalPages" @click="reload(page + 1)" class="btn ghost">下一页</button>
+          <a-button size="small" :disabled="page >= totalPages" @click="reload(page + 1)">下一页</a-button>
         </div>
       </div>
     </section>
@@ -65,6 +66,8 @@ const domain = ref('')
 const loading = ref(true)
 const masteredCount = ref(0)
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / size)))
+
+function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
 
 onMounted(async () => {
   domains.value = await fetch('/api/domains').then(r => r.json())
@@ -98,16 +101,16 @@ async function master(seq) {
   await load(page.value)
 }
 
-async function repropractice() {
+async function repractice() {
   const seqs = items.value.map(q => q.seq)
   const r = await fetch('/api/exam/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: device, seqs, mode: 'practice', limit_min: 0, scope: 'wrong' }),
+    body: JSON.stringify({ device_id: device, seqs, mode: 'practice', limit_min: 0, scope: '错题重练' }),
   })
   if (!r.ok) return
   const examData = await r.json()
   sessionStorage.setItem('aws_quiz_exam', JSON.stringify(examData))
-  router.push('/exam')
+  router.push('/')
 }
 </script>

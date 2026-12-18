@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """AWS CLF-C02 刷题网站后端：FastAPI + SQLite（纯 API，静态页交给 nginx）"""
-import json, os, sqlite3, uuid, random
+import json, os, sqlite3, time, uuid, random
 from datetime import datetime
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 BASE = Path(__file__).resolve().parent
@@ -26,6 +26,10 @@ def _db():
     return conn
 
 
+def _now():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
 def _init_db():
     with _db() as c:
         c.execute("""CREATE TABLE IF NOT EXISTS records (
@@ -36,10 +40,18 @@ def _init_db():
             correct_answer TEXT NOT NULL,
             is_correct INTEGER NOT NULL,
             mode TEXT NOT NULL DEFAULT 'practice',
+            exam_id TEXT,
             created_at TEXT NOT NULL
         )""")
         c.execute("CREATE INDEX IF NOT EXISTS idx_device ON records(device_id)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_device_seq ON records(device_id, seq)")
+        # 迁移：旧库 records 可能没有 mode / exam_id 列
+        rcols = [r["name"] for r in c.execute("PRAGMA table_info(records)")]
+        if "mode" not in rcols:
+            c.execute("ALTER TABLE records ADD COLUMN mode TEXT NOT NULL DEFAULT 'practice'")
+        if "exam_id" not in rcols:
+            c.execute("ALTER TABLE records ADD COLUMN exam_id TEXT")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_records_exam ON records(exam_id)")
 
         c.execute("""CREATE TABLE IF NOT EXISTS exams (
             exam_id TEXT PRIMARY KEY,
@@ -51,9 +63,14 @@ def _init_db():
             duration_sec INTEGER NOT NULL,
             limit_min INTEGER,
             started_at TEXT NOT NULL,
-            submitted_at TEXT
+            submitted_at TEXT,
+            expires_at INTEGER
         )""")
         c.execute("CREATE INDEX IF NOT EXISTS idx_exam_device ON exams(device_id)")
+        # 迁移：旧库 exams 可能没有 expires_at 列
+        ecols = [r["name"] for r in c.execute("PRAGMA table_info(exams)")]
+        if "expires_at" not in ecols:
+            c.execute("ALTER TABLE exams ADD COLUMN expires_at INTEGER")
 
         c.execute("""CREATE TABLE IF NOT EXISTS exam_items (
             exam_id TEXT NOT NULL,
@@ -63,10 +80,6 @@ def _init_db():
             is_correct INTEGER,
             PRIMARY KEY (exam_id, seq)
         )""")
-        # 迁移：旧库可能没有 mode 列
-        cols = [r["name"] for r in c.execute("PRAGMA table_info(records)")]
-        if "mode" not in cols:
-            c.execute("ALTER TABLE records ADD COLUMN mode TEXT NOT NULL DEFAULT 'practice'")
 
         c.execute("""CREATE TABLE IF NOT EXISTS mastered (
             device_id TEXT NOT NULL,
@@ -74,14 +87,32 @@ def _init_db():
             created_at TEXT NOT NULL,
             PRIMARY KEY (device_id, seq)
         )""")
+
 _init_db()
 
-app = FastAPI(title="AWS CLF-C02 Quiz API", version="2.0.0")
+app = FastAPI(title="AWS CLF-C02 Quiz API", version="2.1.0")
 
 
 def _norm(ans: str) -> str:
     """规范化答案：去空格/逗号，去重排序，如 'A,C' -> 'AC'"""
     return "".join(sorted(set(ch for ch in ans.upper() if ch in "ABCDE")))
+
+
+def _last_map(c, device_id: str) -> dict:
+    """每道题的最近一次作答结果：{seq: is_correct}"""
+    return {r["seq"]: r["is_correct"] for r in c.execute(
+        "SELECT seq, is_correct FROM records WHERE device_id=? AND id IN "
+        "(SELECT MAX(id) FROM records WHERE device_id=? GROUP BY seq)",
+        (device_id, device_id))}
+
+
+def _question_public(q: dict) -> dict:
+    return {
+        "seq": q["seq"], "orig": q.get("orig", q["seq"]), "stem": q["stem"],
+        "domain": q.get("domain", "D3"),
+        "multi": len(q["answer"]) > 1,
+        "options": [{"label": L, "text": t} for L, t in q["options"]],
+    }
 
 
 class SubmitIn(BaseModel):
@@ -97,14 +128,30 @@ class ExamCreateIn(BaseModel):
     domain: str = ""          # 空 = 全部考域
     mode: str = "exam"        # exam=交卷后出分 / practice=每题即反馈
     limit_min: int = 0        # 0 = 不限时
-    seqs: list = []           # 指定题号列表（错题重练），非空时忽略 count/domain
-    scope: str = ""           # 组卷来源标记，如 'wrong'
+    seqs: list = []           # 指定题号列表（错题重练），非空时忽略 count/domain/order/only
+    scope: str = ""           # 组卷来源标记，如 '错题重练'
+    order: str = "random"     # random=乱序 / seq=按题号顺序
+    only: str = "all"         # all=全部 / unanswered=仅未做过 / wrong=仅做错过（未掌握）
 
 
 class ExamSubmitIn(BaseModel):
     exam_id: str
     device_id: str
     answers: list             # [{"seq":1,"answer":"C"}, ...]
+
+
+class DeviceIn(BaseModel):
+    device_id: str
+
+
+class RecordIdsIn(BaseModel):
+    device_id: str
+    ids: list = []
+
+
+class RecordsClearIn(BaseModel):
+    device_id: str
+    scope: str = "all"        # all / exam / practice
 
 
 @app.get("/api/questions")
@@ -115,11 +162,7 @@ def list_questions(page: int = 1, size: int = 20, keyword: str = "",
     answered = {}
     if device_id:
         with _db() as c:
-            for r in c.execute(
-                "SELECT seq, is_correct FROM records WHERE device_id=? AND id IN "
-                "(SELECT MAX(id) FROM records WHERE device_id=? GROUP BY seq)",
-                (device_id, device_id)):
-                answered[r["seq"]] = r["is_correct"]
+            answered = _last_map(c, device_id)
     kw = keyword.strip().lower()
     result = []
     for q in QUESTIONS:
@@ -157,13 +200,9 @@ def get_question(seq: int, device_id: str = ""):
                 "ORDER BY id DESC LIMIT 1", (device_id, seq)).fetchone()
             if r:
                 last = {"user_answer": r["user_answer"], "is_correct": bool(r["is_correct"])}
-    return {
-        "seq": q["seq"], "orig": q["orig"], "stem": q["stem"],
-        "domain": q.get("domain", "D3"),
-        "multi": len(q["answer"]) > 1,
-        "options": [{"label": L, "text": t} for L, t in q["options"]],
-        "last": last,
-    }
+    out = _question_public(q)
+    out["last"] = last
+    return out
 
 
 @app.post("/api/submit")
@@ -179,64 +218,114 @@ def submit(inp: SubmitIn):
         c.execute(
             "INSERT INTO records(device_id,seq,user_answer,correct_answer,is_correct,mode,created_at) "
             "VALUES(?,?,?,?,?,?,?)",
-            (inp.device_id, inp.seq, user, correct, ok, inp.mode,
-             datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+            (inp.device_id, inp.seq, user, correct, ok, inp.mode, _now()))
     return {"correct": bool(ok), "user_answer": user, "correct_answer": correct,
             "explain": q["explain"]}
 
 
 @app.post("/api/check")
 def check(inp: SubmitIn):
-    """练习模式即时判分：只返回对错，不落库（交卷时统一落库）"""
+    """即时判分：只返回对错，不落库（交卷时统一落库）"""
     q = QMAP.get(inp.seq)
     if not q:
         raise HTTPException(404, "题目不存在")
     user = _norm(inp.answer)
     correct = _norm(q["answer"])
-    return {"correct": user == correct, "user_answer": user,
-            "correct_answer": correct, "explain": q["explain"]}
+    return {"correct": bool(user) and user == correct, "user_answer": user,
+            "correct_answer": correct, "explain": q["explain"],
+            "empty": not user}
 
 
 @app.post("/api/exam/create")
 def exam_create(inp: ExamCreateIn):
-    """创建模拟试卷：按范围/考域抽题，返回题目（不含答案），落 exams/exam_items"""
-    if inp.seqs:
-        # 指定题号（错题重练）：按给定顺序，过滤掉不存在或已掌握的题
-        with _db() as c:
+    """创建试卷：范围/考域/顺序/只刷未做/只刷错题，返回题目（不含答案），落 exams/exam_items"""
+    now = _now()
+    now_epoch = int(time.time())
+    expires_at = now_epoch + inp.limit_min * 60 if inp.limit_min > 0 else None
+
+    with _db() as c:
+        if inp.seqs:
+            # 指定题号（错题重练）：按给定顺序，过滤掉不存在或已掌握的题
             mastered = {r["seq"] for r in c.execute(
                 "SELECT seq FROM mastered WHERE device_id=?", (inp.device_id,))}
-        pool = [QMAP[s] for s in inp.seqs if s in QMAP and s not in mastered]
-        picked = pool
-    else:
-        pool = [q for q in QUESTIONS if not inp.domain or q.get("domain") == inp.domain]
-        count = inp.count if inp.count > 0 else len(pool)
-        count = min(max(1, count), len(pool))
-        picked = random.sample(pool, count)
-    if not picked:
-        raise HTTPException(400, "没有可组卷的题目")
-    count = len(picked)
-    exam_id = uuid.uuid4().hex
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    with _db() as c:
+            picked = [QMAP[s] for s in inp.seqs if s in QMAP and s not in mastered]
+            order = "given"
+            only = "seqs"
+            scope = inp.scope or "错题重练"
+        else:
+            pool = [q for q in QUESTIONS if not inp.domain or q.get("domain") == inp.domain]
+            only = inp.only if inp.only in ("unanswered", "wrong") else "all"
+            if only != "all":
+                last = _last_map(c, inp.device_id)
+                if only == "unanswered":
+                    pool = [q for q in pool if q["seq"] not in last]
+                else:
+                    mastered = {r["seq"] for r in c.execute(
+                        "SELECT seq FROM mastered WHERE device_id=?", (inp.device_id,))}
+                    pool = [q for q in pool if last.get(q["seq"]) == 0 and q["seq"] not in mastered]
+            if not pool:
+                raise HTTPException(400, "当前筛选条件下没有可组卷的题目")
+            count = inp.count if inp.count > 0 else len(pool)
+            count = min(max(1, count), len(pool))
+            if inp.order == "seq":
+                picked = sorted(pool, key=lambda q: q["seq"])[:count]
+                order = "seq"
+            else:
+                picked = random.sample(pool, count)
+                order = "random"
+            parts = ["全量" if inp.count == 0 else f"{count}题"]
+            if inp.domain:
+                parts.append(inp.domain)
+            if only == "unanswered":
+                parts.append("未做")
+            elif only == "wrong":
+                parts.append("错题")
+            parts.append("顺序" if order == "seq" else "乱序")
+            scope = " · ".join(parts)
+
+        if not picked:
+            raise HTTPException(400, "没有可组卷的题目")
+        count = len(picked)
+        exam_id = uuid.uuid4().hex
         c.execute(
-            "INSERT INTO exams(exam_id,device_id,scope,mode,total,duration_sec,limit_min,started_at) "
-            "VALUES(?,?,?,?,?,?,?,?)",
-            (exam_id, inp.device_id,
-             inp.scope or (f"count={count}" if inp.count > 0 else "all"),
-             inp.mode, count, 0, inp.limit_min if inp.limit_min > 0 else None, now))
+            "INSERT INTO exams(exam_id,device_id,scope,mode,total,duration_sec,limit_min,started_at,expires_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (exam_id, inp.device_id, scope, inp.mode, count, 0,
+             inp.limit_min if inp.limit_min > 0 else None, now, expires_at))
         for q in picked:
             c.execute(
                 "INSERT INTO exam_items(exam_id,seq,correct_answer) VALUES(?,?,?)",
                 (exam_id, q["seq"], _norm(q["answer"])))
+
     return {
         "exam_id": exam_id, "mode": inp.mode, "total": count,
         "limit_min": inp.limit_min if inp.limit_min > 0 else None,
-        "domain": inp.domain,
-        "questions": [{
-            "seq": q["seq"], "stem": q["stem"], "domain": q.get("domain", "D3"),
-            "multi": len(q["answer"]) > 1,
-            "options": [{"label": L, "text": t} for L, t in q["options"]],
-        } for q in picked],
+        "domain": inp.domain, "order": order, "only": only, "scope": scope,
+        "started_at": now, "expires_at": expires_at,
+        "questions": [_question_public(q) for q in picked],
+    }
+
+
+@app.get("/api/exam/{exam_id}/paper")
+def exam_paper(exam_id: str, device_id: str):
+    """取回未交卷试卷（刷新/关闭页面后恢复答题用）：结构同 create，不含答案"""
+    with _db() as c:
+        exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
+        if not exam:
+            raise HTTPException(404, "试卷不存在")
+        if exam["device_id"] != device_id:
+            raise HTTPException(403, "设备不匹配")
+        if exam["submitted_at"]:
+            raise HTTPException(400, "该试卷已提交")
+        rows = c.execute(
+            "SELECT seq FROM exam_items WHERE exam_id=? ORDER BY rowid", (exam_id,)).fetchall()
+    picked = [QMAP[r["seq"]] for r in rows if r["seq"] in QMAP]
+    return {
+        "exam_id": exam_id, "mode": exam["mode"], "total": exam["total"],
+        "limit_min": exam["limit_min"], "domain": "",
+        "scope": exam["scope"],
+        "started_at": exam["started_at"], "expires_at": exam["expires_at"],
+        "questions": [_question_public(q) for q in picked],
     }
 
 
@@ -257,12 +346,13 @@ def exam_submit(inp: ExamSubmitIn):
             ans_map[int(a.get("seq", 0))] = _norm(str(a.get("answer", "")))
 
         items = c.execute(
-            "SELECT seq,correct_answer FROM exam_items WHERE exam_id=?",
+            "SELECT seq,correct_answer FROM exam_items WHERE exam_id=? ORDER BY rowid",
             (inp.exam_id,)).fetchall()
         now_dt = datetime.now()
         submitted_at = now_dt.strftime("%Y-%m-%d %H:%M:%S")
         started_dt = datetime.strptime(exam["started_at"], "%Y-%m-%d %H:%M:%S")
-        duration = int((now_dt - started_dt).total_seconds())
+        duration = max(0, int((now_dt - started_dt).total_seconds()))
+        rec_mode = exam["mode"] if exam["mode"] in ("exam", "practice") else "exam"
 
         correct_cnt = 0
         results = []
@@ -275,16 +365,18 @@ def exam_submit(inp: ExamSubmitIn):
             c.execute(
                 "UPDATE exam_items SET user_answer=?,is_correct=? WHERE exam_id=? AND seq=?",
                 (user, ok, inp.exam_id, seq))
-            # 每道题作答也进 records，便于错题本/统计统一
+            # 每道题作答也进 records（带 exam_id，删考试时可连带清理），错题本/统计统一
             c.execute(
-                "INSERT INTO records(device_id,seq,user_answer,correct_answer,is_correct,mode,created_at) "
-                "VALUES(?,?,?,?,?,?,?)",
-                (inp.device_id, seq, user, correct, ok, "exam", submitted_at))
+                "INSERT INTO records(device_id,seq,user_answer,correct_answer,is_correct,mode,exam_id,created_at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (inp.device_id, seq, user, correct, ok, rec_mode, inp.exam_id, submitted_at))
             q = QMAP.get(seq, {})
             results.append({
                 "seq": seq, "user_answer": user, "correct_answer": correct,
                 "correct": bool(ok), "explain": q.get("explain", ""),
-                "stem": q.get("stem", ""),
+                "stem": q.get("stem", ""), "domain": q.get("domain", "D3"),
+                "multi": len(correct) > 1,
+                "options": [{"label": L, "text": t} for L, t in q.get("options", [])],
             })
 
         c.execute(
@@ -309,20 +401,53 @@ def exams(device_id: str, page: int = 1, size: int = 20):
         total = c.execute("SELECT COUNT(*) FROM exams WHERE device_id=?", (device_id,)).fetchone()[0]
         rows = c.execute(
             "SELECT exam_id,scope,mode,total,correct,duration_sec,limit_min,started_at,submitted_at "
-            "FROM exams WHERE device_id=? ORDER BY started_at DESC LIMIT ? OFFSET ?",
+            "FROM exams WHERE device_id=? ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?",
             (device_id, size, (page - 1) * size)).fetchall()
     return {"total": total, "page": page, "size": size, "items": [dict(r) for r in rows]}
 
 
+@app.delete("/api/exams/{exam_id}")
+def exam_delete(exam_id: str, device_id: str):
+    """删除一次历史考试：连带删除它产生的答题记录（records.exam_id 关联）"""
+    with _db() as c:
+        row = c.execute("SELECT device_id FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "试卷不存在")
+        if row["device_id"] != device_id:
+            raise HTTPException(403, "设备不匹配")
+        rec_del = c.execute(
+            "DELETE FROM records WHERE device_id=? AND exam_id=?", (device_id, exam_id)).rowcount
+        c.execute("DELETE FROM exam_items WHERE exam_id=?", (exam_id,))
+        c.execute("DELETE FROM exams WHERE exam_id=?", (exam_id,))
+    return {"ok": True, "deleted_records": rec_del}
+
+
+@app.post("/api/exams/clear")
+def exams_clear(inp: DeviceIn):
+    """清空该设备全部历史考试：连带删除对应答题记录"""
+    with _db() as c:
+        rec_del = c.execute(
+            "DELETE FROM records WHERE device_id=? AND (exam_id IN "
+            "(SELECT exam_id FROM exams WHERE device_id=?) OR (mode='exam' AND exam_id IS NULL))",
+            (inp.device_id, inp.device_id)).rowcount
+        c.execute(
+            "DELETE FROM exam_items WHERE exam_id IN (SELECT exam_id FROM exams WHERE device_id=?)",
+            (inp.device_id,))
+        n = c.execute("DELETE FROM exams WHERE device_id=?", (inp.device_id,)).rowcount
+    return {"ok": True, "deleted_exams": n, "deleted_records": rec_del}
+
+
 @app.get("/api/exams/{exam_id}")
 def exam_detail(exam_id: str, device_id: str):
-    """某次考试详情：每题作答 + 对错"""
+    """某次考试详情：每题作答 + 对错（仅已交卷）"""
     with _db() as c:
         exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
         if not exam:
             raise HTTPException(404, "试卷不存在")
+        if exam["device_id"] != device_id:
+            raise HTTPException(403, "设备不匹配")
         rows = c.execute(
-            "SELECT seq,user_answer,correct_answer,is_correct FROM exam_items WHERE exam_id=?",
+            "SELECT seq,user_answer,correct_answer,is_correct FROM exam_items WHERE exam_id=? ORDER BY rowid",
             (exam_id,)).fetchall()
     items = []
     for r in rows:
@@ -331,6 +456,7 @@ def exam_detail(exam_id: str, device_id: str):
         d["stem"] = q.get("stem", "")
         d["explain"] = q.get("explain", "")
         d["domain"] = q.get("domain", "D3")
+        d["options"] = [{"label": L, "text": t} for L, t in q.get("options", [])]
         items.append(d)
     return {"exam": dict(exam), "items": items}
 
@@ -340,7 +466,6 @@ def wrong(device_id: str, page: int = 1, size: int = 50):
     """错题本：每道题最近一次作答为错误的题（已标记掌握/最近答对的自动排除）"""
     page = max(1, page); size = min(200, max(1, size))
     with _db() as c:
-        # 最近一次作答
         rows = c.execute(
             "SELECT r.seq, r.user_answer, r.correct_answer, r.created_at, "
             "(SELECT COUNT(*) FROM records x WHERE x.device_id=r.device_id AND x.seq=r.seq AND x.is_correct=0) AS wrong_cnt "
@@ -357,6 +482,7 @@ def wrong(device_id: str, page: int = 1, size: int = 50):
             items.append({
                 "seq": r["seq"], "stem": q.get("stem", ""),
                 "domain": q.get("domain", "D3"),
+                "multi": len(q.get("answer", "")) > 1,
                 "user_answer": r["user_answer"], "correct_answer": r["correct_answer"],
                 "wrong_cnt": r["wrong_cnt"], "last_wrong_at": r["created_at"],
             })
@@ -373,7 +499,7 @@ def wrong_master(inp: dict):
     with _db() as c:
         c.execute(
             "INSERT OR REPLACE INTO mastered(device_id,seq,created_at) VALUES(?,?,?)",
-            (device_id, seq, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+            (device_id, seq, _now()))
     return {"ok": True}
 
 
@@ -388,17 +514,62 @@ def wrong_unmaster(inp: dict):
 
 
 @app.get("/api/records")
-def records(device_id: str, page: int = 1, size: int = 20):
-    """答题记录：按时间倒序"""
+def records(device_id: str, page: int = 1, size: int = 20, mode: str = "", result: str = ""):
+    """答题记录：按时间倒序，支持 mode(exam/practice) 与 result(1/0) 服务端筛选"""
     page = max(1, page); size = min(100, max(1, size))
+    where = ["device_id=?"]
+    args = [device_id]
+    if mode in ("exam", "practice"):
+        where.append("mode=?"); args.append(mode)
+    if result in ("0", "1"):
+        where.append("is_correct=?"); args.append(int(result))
+    w = " AND ".join(where)
     with _db() as c:
-        total = c.execute("SELECT COUNT(*) FROM records WHERE device_id=?", (device_id,)).fetchone()[0]
+        total = c.execute(f"SELECT COUNT(*) FROM records WHERE {w}", args).fetchone()[0]
         rows = c.execute(
-            "SELECT seq,user_answer,correct_answer,is_correct,mode,created_at FROM records "
-            "WHERE device_id=? ORDER BY id DESC LIMIT ? OFFSET ?",
-            (device_id, size, (page - 1) * size)).fetchall()
+            f"SELECT id,seq,user_answer,correct_answer,is_correct,mode,exam_id,created_at FROM records "
+            f"WHERE {w} ORDER BY id DESC LIMIT ? OFFSET ?",
+            args + [size, (page - 1) * size]).fetchall()
     return {"total": total, "page": page, "size": size,
             "items": [dict(r) for r in rows]}
+
+
+@app.post("/api/records/delete")
+def records_delete(inp: RecordIdsIn):
+    """按 id 批量删除答题记录（仅限本设备）"""
+    ids = []
+    for i in inp.ids:
+        try:
+            ids.append(int(i))
+        except (TypeError, ValueError):
+            pass
+    ids = ids[:1000]
+    if not ids:
+        raise HTTPException(400, "ids 不能为空")
+    qs = ",".join("?" * len(ids))
+    with _db() as c:
+        n = c.execute(f"DELETE FROM records WHERE device_id=? AND id IN ({qs})",
+                      [inp.device_id] + ids).rowcount
+    return {"ok": True, "deleted": n}
+
+
+@app.post("/api/records/clear")
+def records_clear(inp: RecordsClearIn):
+    """清空答题记录：all=全部（同时清考试历史与错题掌握标记）/ exam / practice"""
+    if inp.scope not in ("all", "exam", "practice"):
+        raise HTTPException(400, "scope 只能是 all / exam / practice")
+    with _db() as c:
+        if inp.scope == "all":
+            n = c.execute("DELETE FROM records WHERE device_id=?", (inp.device_id,)).rowcount
+            c.execute(
+                "DELETE FROM exam_items WHERE exam_id IN (SELECT exam_id FROM exams WHERE device_id=?)",
+                (inp.device_id,))
+            c.execute("DELETE FROM exams WHERE device_id=?", (inp.device_id,))
+            c.execute("DELETE FROM mastered WHERE device_id=?", (inp.device_id,))
+        else:
+            n = c.execute("DELETE FROM records WHERE device_id=? AND mode=?",
+                          (inp.device_id, inp.scope)).rowcount
+    return {"ok": True, "deleted_records": n}
 
 
 @app.get("/api/stats")

@@ -1,0 +1,109 @@
+<template>
+  <div class="sheet">
+    <div class="sheet-head">
+      <b>答题卡</b>
+      <span class="sheet-stat">已答 {{ answeredCount }} / {{ questions.length }}</span>
+      <button type="button" class="sheet-close" title="收起" @click="$emit('close')">✕</button>
+    </div>
+
+    <div class="sheet-body">
+      <div v-for="(g, gi) in groupList" :key="g.start" class="sheet-group">
+        <button type="button" class="sheet-group-head" @click="toggleGroup(gi)">
+          <span class="sg-arrow">{{ isOpen(gi) ? '▾' : '▸' }}</span>
+          <span class="sg-range">{{ g.start + 1 }}–{{ g.end + 1 }}</span>
+          <span class="sg-meta">
+            已答 {{ g.done }}
+            <template v-if="mode === 'practice'"> · <i class="ok">✓{{ g.right }}</i> <i class="bad">✗{{ g.wrong }}</i></template>
+          </span>
+        </button>
+        <div v-show="isOpen(gi)" class="card-grid">
+          <button v-for="(q, i) in g.items" :key="q.seq" type="button"
+                  class="card-cell" :class="cellClass(g.start + i)"
+                  @click="$emit('jump', g.start + i)">{{ g.start + i + 1 }}</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-legend">
+      <span><i class="lg done"></i>已答</span>
+      <span><i class="lg"></i>未答</span>
+      <template v-if="mode === 'practice'">
+        <span><i class="lg right"></i>正确</span>
+        <span><i class="lg wrong"></i>错误</span>
+      </template>
+      <span><i class="lg cur"></i>当前</span>
+    </div>
+
+    <div class="sheet-actions">
+      <a-button type="primary" long :loading="submitting" @click="$emit('submit')">交卷</a-button>
+      <a-button long @click="$emit('exit')">退出</a-button>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch } from 'vue'
+
+const GROUP_SIZE = 50
+const props = defineProps({
+  questions: { type: Array, default: () => [] },
+  answers: { type: Object, default: () => ({}) },
+  feedback: { type: Object, default: () => ({}) },
+  currentIdx: { type: Number, default: 0 },
+  mode: { type: String, default: 'exam' },
+  submitting: { type: Boolean, default: false },
+})
+defineEmits(['jump', 'submit', 'exit', 'close'])
+
+// 展开的段索引集合：题量 ≤ 50 只有一段默认展开；全量 719 只展开当前题所在段
+const openSet = ref(new Set([0]))
+const curGroup = computed(() => Math.floor(props.currentIdx / GROUP_SIZE))
+
+watch(curGroup, (g) => {
+  const s = new Set(openSet.value)
+  s.add(g)
+  openSet.value = s
+}, { immediate: true })
+
+function isOpen(i) { return openSet.value.has(i) }
+function toggleGroup(i) {
+  const s = new Set(openSet.value)
+  if (s.has(i)) s.delete(i); else s.add(i)
+  openSet.value = s
+}
+
+function statusOf(seq) {
+  const fb = props.feedback[seq]
+  const ans = props.answers[seq] || ''
+  if (props.mode === 'practice') {
+    if (fb) return fb.correct ? 'right' : 'wrong'
+    return ans.length ? 'done' : ''
+  }
+  return ans.length ? 'done' : ''
+}
+
+function cellClass(i) {
+  const q = props.questions[i]
+  const st = q ? statusOf(q.seq) : ''
+  return [st, { cur: i === props.currentIdx }]
+}
+
+const answeredCount = computed(() =>
+  props.questions.filter(q => (props.answers[q.seq] || '').length || props.feedback[q.seq]).length)
+
+const groupList = computed(() => {
+  const out = []
+  for (let s = 0; s < props.questions.length; s += GROUP_SIZE) {
+    const items = props.questions.slice(s, s + GROUP_SIZE)
+    let done = 0, right = 0, wrong = 0
+    for (const q of items) {
+      const st = statusOf(q.seq)
+      if (st) done++
+      if (st === 'right') right++
+      if (st === 'wrong') wrong++
+    }
+    out.push({ start: s, end: s + items.length - 1, items, done, right, wrong })
+  }
+  return out
+})
+</script>

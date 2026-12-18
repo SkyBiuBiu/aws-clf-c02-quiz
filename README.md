@@ -6,19 +6,21 @@
 
 - **题库浏览**：分页 / 关键词搜索 / 按作答状态筛选 / 按 CLF-C02 四大考域筛选
 - **在线答题**：单选、多选提交判分，即时反馈对错、正确答案与解析
-- **模拟考试**：
-  - 范围：全量 719 题 / 20 / 50 / 65 题 / 100 题 / 自定义题数
-  - 时间：不限时 / 30 / 60 / 90 分钟 / 自定义时长（倒计时，到点自动交卷）
-  - 模式：考试模式（交卷后统一出分） / 练习模式（每题即时反馈）
-  - 答题卡、成绩单（得分、用时、通过判定）、逐题回顾与解析、考试历史
-- **错题本**：自动归集最近一次答错的题，答对自动移出；支持按考域筛选、一键重练、标记已掌握
-- **答题记录**：历史列表与正确率统计，按匿名设备 ID 隔离
+- **模拟考试**（首页）：
+  - 快捷入口：真实考试（65 题 · 90 分钟 · 考试模式 · 乱序）/ 顺序刷题（全量 719 题 · 练习模式 · 按题号顺序）/ 快速练手（20 题）
+  - 自定义组卷：题量（全量 719 / 20 / 50 / 65 / 100 / 自定义）、题目范围（全部 / 仅未做过 / 仅做错过未掌握）、考域、时长（不限时 / 30 / 60 / 90 / 自定义）、模式（考试 / 练习）、出题顺序（乱序 / 顺序）
+  - 考试模式：交卷后统一出分；练习模式：单选点选即判分，答对 0.6 秒自动进下一题（可关），答错就地展开解析，多选选出全部项后点「确认答案」判分，不会的题可点「查看解析」（按未作答计）
+  - 左侧粘性答题卡（全量题按每 50 题分段折叠）、限时倒计时到点自动交卷、刷新不回血；未交卷试卷刷新/关闭后可恢复继续作答
+  - 成绩单（得分、用时、通过判定 ≥70%）、逐题回顾（仅看错题）、考试历史（可删除单次或清空，连带清理其答题记录）
+- **错题本**：自动归集最近一次答错的题，答对自动移出；支持按考域筛选、一键重练（练习模式）、标记已掌握
+- **答题记录**：历史列表与正确率统计，支持按模式 / 结果筛选、勾选批量删除、按类型清空（全部 / 仅考试 / 仅练习），按匿名设备 ID 隔离
+- **界面**：Arco Design Vue 组件库 + 桌面 / 移动响应式布局
 
 ## 技术栈
 
 | 层 | 选型 |
 |---|---|
-| 前端 | Vue 3 + Vite 6 + vue-router |
+| 前端 | Vue 3 + Vite 6 + vue-router + Arco Design Vue |
 | 后端 | Python 3.12 + FastAPI + SQLite |
 | 网关 | nginx（静态托管 + gzip + `/api` 反代） |
 | 编排 | docker compose（`web` + `api` 双容器） |
@@ -105,12 +107,17 @@ curl http://127.0.0.1/health
 | GET | `/api/questions/{seq}?device_id` | 题目详情（不含答案） |
 | POST | `/api/submit` | 单题提交判分 `{device_id, seq, answer, mode}` |
 | POST | `/api/check` | 练习模式即时判分（不落库） |
-| POST | `/api/exam/create` | 组卷 `{device_id, count, domain, mode, limit_min, seqs?}` |
+| POST | `/api/exam/create` | 组卷 `{device_id, count, domain, mode, limit_min, order, only, seqs?}` |
 | POST | `/api/exam/submit` | 交卷判分 `{exam_id, device_id, answers}` |
+| GET | `/api/exam/{exam_id}/paper?device_id` | 取回未交卷试卷（刷新恢复） |
 | GET | `/api/exams?device_id` | 考试历史 |
 | GET | `/api/exams/{exam_id}?device_id` | 考试详情 |
+| DELETE | `/api/exams/{exam_id}?device_id` | 删除单次考试（连带其答题记录） |
+| POST | `/api/exams/clear` | 清空考试历史 `{device_id}` |
 | GET | `/api/wrong?device_id&domain&page&size` | 错题本 |
 | POST | `/api/wrong/master` | 标记已掌握 |
 | POST | `/api/wrong/unmaster` | 取消掌握 |
-| GET | `/api/records?device_id&page&size` | 答题记录 |
+| GET | `/api/records?device_id&page&size&mode&result` | 答题记录 |
+| POST | `/api/records/delete` | 批量删除记录 `{device_id, ids}` |
+| POST | `/api/records/clear` | 清空记录 `{device_id, scope: all\|exam\|practice}` |
 | GET | `/api/stats?device_id` | 学习统计 |

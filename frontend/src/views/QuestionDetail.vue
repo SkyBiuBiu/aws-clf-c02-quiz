@@ -1,6 +1,6 @@
 <template>
   <div>
-    <button @click="$router.back()" class="btn ghost back">‹ 返回题库</button>
+    <a-button class="back" @click="$router.back()">‹ 返回题库</a-button>
 
     <div v-if="loading" class="loading">加载中…</div>
     <div v-else-if="q" class="detail">
@@ -30,9 +30,8 @@
         </div>
 
         <div class="actions">
-          <button @click="submitAnswer" :disabled="!selected.length || submitted || submitting" class="btn primary">
-            {{ submitting ? '提交中…' : '提交答案' }}
-          </button>
+          <a-button type="primary" size="large" @click="submitAnswer"
+                    :disabled="!selected.length || submitted" :loading="submitting">提交答案</a-button>
           <span v-if="!q.multi" class="hint">单选题：选择一个答案</span>
           <span v-else class="hint">多选题：可选择多个答案</span>
         </div>
@@ -46,8 +45,8 @@
           <p>{{ result.explain || '原始资料未提供解析' }}</p>
         </div>
         <div class="result-actions">
-          <button @click="goNext" class="btn">下一题 →</button>
-          <button @click="resetAnswer" class="btn ghost">再答一次</button>
+          <a-button type="primary" @click="goNext">下一题 →</a-button>
+          <a-button @click="resetAnswer">再答一次</a-button>
         </div>
       </section>
     </div>

@@ -12,18 +12,19 @@
 
     <section class="panel">
       <div class="filters">
-        <input v-model="keyword" @keyup.enter="reload(1)" placeholder="搜索题干关键词…" class="search" />
-        <select v-model="status" @change="reload(1)">
-          <option value="">全部状态</option>
-          <option value="unanswered">未作答</option>
-          <option value="correct">已答对</option>
-          <option value="wrong">已答错</option>
-        </select>
-        <select v-model="domain" @change="reload(1)">
-          <option value="">全部考域</option>
-          <option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</option>
-        </select>
-        <button @click="reload(1)" class="btn">筛选</button>
+        <a-input v-model="keyword" placeholder="搜索题干关键词…" allow-clear style="flex: 1; min-width: 200px"
+                 @press-enter="reload(1)" />
+        <a-select v-model="status" style="width: 130px" @change="reload(1)">
+          <a-option value="">全部状态</a-option>
+          <a-option value="unanswered">未作答</a-option>
+          <a-option value="correct">已答对</a-option>
+          <a-option value="wrong">已答错</a-option>
+        </a-select>
+        <a-select v-model="domain" style="width: 250px" @change="reload(1)">
+          <a-option value="">全部考域</a-option>
+          <a-option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</a-option>
+        </a-select>
+        <a-button type="primary" @click="reload(1)">筛选</a-button>
       </div>
 
       <div v-if="loading" class="loading">加载中…</div>
@@ -44,9 +45,9 @@
         <div v-if="!items.length" class="empty">没有匹配的题目</div>
 
         <div class="pager">
-          <button :disabled="page <= 1" @click="reload(page - 1)" class="btn ghost">上一页</button>
+          <a-button size="small" :disabled="page <= 1" @click="reload(page - 1)">上一页</a-button>
           <span>第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 题</span>
-          <button :disabled="page >= totalPages" @click="reload(page + 1)" class="btn ghost">下一页</button>
+          <a-button size="small" :disabled="page >= totalPages" @click="reload(page + 1)">下一页</a-button>
         </div>
       </div>
     </section>
