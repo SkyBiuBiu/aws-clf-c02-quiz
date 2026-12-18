@@ -32,6 +32,7 @@
         <span><i class="lg wrong"></i>错误</span>
       </template>
       <span><i class="lg cur"></i>当前</span>
+      <span><i class="lg marked"></i>标记</span>
     </div>
 
     <div class="sheet-actions">
@@ -49,6 +50,7 @@ const props = defineProps({
   questions: { type: Array, default: () => [] },
   answers: { type: Object, default: () => ({}) },
   feedback: { type: Object, default: () => ({}) },
+  marked: { type: Object, default: () => ({}) },
   currentIdx: { type: Number, default: 0 },
   mode: { type: String, default: 'exam' },
   submitting: { type: Boolean, default: false },
@@ -85,7 +87,7 @@ function statusOf(seq) {
 function cellClass(i) {
   const q = props.questions[i]
   const st = q ? statusOf(q.seq) : ''
-  return [st, { cur: i === props.currentIdx }]
+  return [st, { cur: i === props.currentIdx, marked: !!(q && props.marked[q.seq]) }]
 }
 
 const answeredCount = computed(() =>

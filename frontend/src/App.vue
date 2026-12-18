@@ -8,10 +8,9 @@
         </router-link>
         <nav>
           <router-link to="/">模拟考试</router-link>
-          <router-link to="/questions">题库</router-link>
+          <router-link to="/questions" :class="{ 'bank-on': bankActive }">题库</router-link>
           <router-link to="/wrong">错题本</router-link>
           <router-link to="/records">答题记录</router-link>
-          <a :href="apiBase + '/health'" target="_blank" title="服务健康状态">状态</a>
         </nav>
       </header>
       <main class="main">
@@ -25,5 +24,9 @@
 </template>
 
 <script setup>
-const apiBase = '' // 同源部署
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+const route = useRoute()
+// 题目详情 /q/:seq 也归属「题库」高亮
+const bankActive = computed(() => route.path.startsWith('/questions') || route.path.startsWith('/q/'))
 </script>

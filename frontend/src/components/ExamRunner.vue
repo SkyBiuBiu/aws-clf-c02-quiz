@@ -25,6 +25,7 @@
                      :questions="exam.questions"
                      :answers="answers"
                      :feedback="feedback"
+                     :marked="marked"
                      :current-idx="idx"
                      :mode="exam.mode"
                      :submitting="submitting"
@@ -45,6 +46,9 @@
             </a-tag>
             <a-tag color="arcoblue" size="small">{{ current.domain }}</a-tag>
             <span class="q-head-spacer"></span>
+            <a-button size="small" :type="isMarked ? 'primary' : 'secondary'" @click="toggleMark">
+              {{ isMarked ? '★ 已标记' : '☆ 标记' }}
+            </a-button>
             <a-button v-if="showExplainBtn" type="text" size="small" @click="viewExplain">查看解析</a-button>
           </div>
 
@@ -79,9 +83,10 @@
           <div class="runner-bar">
             <a-button :disabled="idx === 0" @click="prevQ">← 上一题</a-button>
             <span class="runner-mid">
-              <a-button v-if="needConfirm" type="primary" :disabled="!selected.length" @click="confirmMulti">
+              <a-button v-if="needConfirm" type="primary" :disabled="!selected.length || checking" :loading="checking" @click="confirmMulti">
                 确认答案
               </a-button>
+              <span v-else-if="checking" class="auto-hint judging">判分中…</span>
               <span v-else-if="autoPending === current.seq" class="auto-hint">✓ 正确，即将进入下一题…</span>
               <span v-else-if="finishing" class="auto-hint">全部题目已作答完成，可以交卷查看成绩</span>
             </span>
@@ -90,12 +95,28 @@
           </div>
         </section>
 
-        <div v-if="exam.mode === 'practice'" class="auto-next-row">
-          <label class="switch-line">
-            <a-switch v-model="autoNext" size="small" @change="onAutoNextChange" />
-            <span>答对自动进入下一题</span>
-          </label>
-          <span class="hint">答错不自动跳，就地展开解析；不会的题可直接点「查看解析」</span>
+        <div class="auto-next-row">
+          <template v-if="exam.mode === 'practice'">
+            <label class="switch-line">
+              <a-switch v-model="autoNext" size="small" @change="onAutoNextChange" />
+              <span>答对自动进入下一题</span>
+            </label>
+            <span class="hint">答错不自动跳，就地展开解析；不会的题可直接点「查看解析」</span>
+          </template>
+          <span class="hint shortcut-hint">快捷键：A–E / 1–5 选择 · ← → 切题 · Enter 下一题 · M 标记</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 退出确认：三选一（交卷并退出 / 放弃并退出 / 继续答题） -->
+    <div v-if="exitOpen" class="exit-mask" @click.self="exitOpen = false">
+      <div class="exit-dialog">
+        <h4>退出本次{{ exam.mode === 'exam' ? '考试' : '练习' }}？</h4>
+        <p>已答 {{ answeredCount }} / {{ exam.total }} 题。可以按当前作答直接交卷保存成绩；也可以放弃——本次试卷将作废，不计成绩、不写答题记录。</p>
+        <div class="exit-actions">
+          <a-button type="primary" long :loading="submitting" @click="submitAndExit">按当前作答交卷</a-button>
+          <a-button status="danger" long :disabled="submitting" @click="abandonExit">放弃并退出</a-button>
+          <a-button long :disabled="submitting" @click="exitOpen = false">继续答题</a-button>
         </div>
       </div>
     </div>
@@ -114,6 +135,7 @@ const props = defineProps({
   exam: { type: Object, required: true },
   initialAnswers: { type: Object, default: () => ({}) },
   initialIdx: { type: Number, default: 0 },
+  initialMarked: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(['done', 'exit'])
 
@@ -124,12 +146,15 @@ const exam = computed(() => props.exam)
 const answers = ref({ ...props.initialAnswers })
 const feedback = ref({})        // seq -> {correct, user_answer, correct_answer, explain, empty}
 const explainOpen = ref({})     // seq -> true（答对后回看时手动展开解析）
+const marked = ref({ ...props.initialMarked })
 const idx = ref(Math.min(props.initialIdx || 0, (props.exam.questions?.length || 1) - 1))
 const remainSec = ref(null)
 const submitting = ref(false)
 const finishing = ref(false)
 const sheetOpen = ref(false)
+const exitOpen = ref(false)
 const autoPending = ref(0)
+const checking = ref(0)         // 正在判分的题 seq（0=无）
 const autoNext = ref(localStorage.getItem('aws_quiz_auto_next') !== '0')
 
 let timerHandle = null
@@ -139,7 +164,8 @@ const current = computed(() => exam.value.questions[idx.value] || {})
 const selected = computed(() => answers.value[current.value.seq] || '')
 const fb = computed(() => exam.value.mode === 'practice' ? feedback.value[current.value.seq] : null)
 const judged = computed(() => !!fb.value)
-const locked = computed(() => exam.value.mode === 'practice' && judged.value)
+const locked = computed(() => exam.value.mode === 'practice' && (judged.value || checking.value === current.value.seq))
+const isMarked = computed(() => !!marked.value[current.value.seq])
 const fbTitle = computed(() => {
   const f = fb.value
   if (!f) return ''
@@ -170,7 +196,6 @@ const timerText = computed(() => {
 })
 
 function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
-
 function isSelected(label) { return selected.value.includes(label) }
 
 function optClass(label) {
@@ -201,7 +226,7 @@ function onOption(label) {
   const q = current.value
   if (!q || !q.seq) return
   if (exam.value.mode === 'practice') {
-    if (feedback.value[q.seq]) return          // 已判分锁定
+    if (feedback.value[q.seq] || checking.value === q.seq) return   // 已判分/判分中锁定
     if (q.multi) {
       toggleSet(q.seq, label)                  // 多选：只记录选择，等「确认答案」
     } else {
@@ -218,13 +243,15 @@ function onOption(label) {
 
 // 判分（即时反馈，不落库）。allowAuto：答对是否允许自动下一题
 async function judge(seq, answer, allowAuto) {
+  if (checking.value) return
+  checking.value = seq
   try {
     const r = await fetch('/api/check', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, seq, answer }),
     })
-    if (!r.ok) return
+    if (!r.ok) { Message.error('判分失败，请重试'); return }
     const d = await r.json()
     // 请求期间答案被改动 → 丢弃这次结果
     if ((answers.value[seq] || '') !== (answer || '')) return
@@ -232,12 +259,37 @@ async function judge(seq, answer, allowAuto) {
     if (allowAuto && d.correct && autoNext.value && current.value.seq === seq) {
       scheduleNext(seq)
     }
-  } catch (e) { /* 网络异常：不判分，可重试 */ }
+  } catch (e) {
+    Message.error('网络异常，判分失败，请重试')
+  } finally {
+    if (checking.value === seq) checking.value = 0
+  }
+}
+
+// 刷新恢复：练习模式下已有作答但未判分的题，自动重新判分回填反馈
+async function rejudgePending() {
+  if (exam.value.mode !== 'practice') return
+  const todo = exam.value.questions.filter(q => (answers.value[q.seq] || '').length && !feedback.value[q.seq])
+  if (!todo.length) return
+  const out = await Promise.all(todo.map(async (q) => {
+    try {
+      const r = await fetch('/api/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: device, seq: q.seq, answer: answers.value[q.seq] }),
+      })
+      if (!r.ok) return null
+      return [q.seq, await r.json()]
+    } catch (e) { return null }
+  }))
+  const patch = {}
+  for (const it of out) if (it) patch[it[0]] = it[1]
+  if (Object.keys(patch).length) feedback.value = { ...feedback.value, ...patch }
 }
 
 function confirmMulti() {
   const q = current.value
-  if (!q.multi || feedback.value[q.seq]) return
+  if (!q.multi || feedback.value[q.seq] || checking.value) return
   const ans = answers.value[q.seq] || ''
   if (!ans) return
   cancelPending()
@@ -255,6 +307,15 @@ function viewExplain() {
     return
   }
   judge(q.seq, answers.value[q.seq] || '', false)
+}
+
+// ===== 标记本题 =====
+function toggleMark() {
+  const seq = current.value.seq
+  if (!seq) return
+  const m = { ...marked.value }
+  if (m[seq]) delete m[seq]; else m[seq] = true
+  marked.value = m
 }
 
 // ===== 自动下一题 =====
@@ -299,6 +360,31 @@ function onJump(i) { goto(i) }
 function prevQ() { if (idx.value > 0) goto(idx.value - 1) }
 function nextQ() { if (idx.value < exam.value.total - 1) goto(idx.value + 1) }
 
+// ===== 键盘快捷键：A–E / 1–5 选择、← → 切题、Enter 下一题/确认、M 标记 =====
+function onKeydown(e) {
+  if (exitOpen.value || submitting.value) return
+  const t = e.target
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  const q = current.value
+  if (!q || !q.seq) return
+  const key = e.key.toLowerCase()
+  let label = ''
+  if (/^[a-e]$/.test(key)) label = key.toUpperCase()
+  else if (/^[1-5]$/.test(key)) { const i = Number(key) - 1; if (q.options[i]) label = q.options[i].label }
+  if (label) {
+    if (q.options.some(o => o.label === label)) { e.preventDefault(); onOption(label) }
+    return
+  }
+  if (e.key === 'ArrowRight') { e.preventDefault(); if (!checking.value) nextQ() }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); if (!checking.value) prevQ() }
+  else if (e.key === 'Enter') {
+    e.preventDefault()
+    if (needConfirm.value) { if (selected.value.length && !checking.value) confirmMulti() }
+    else if (idx.value < exam.value.total - 1 && !checking.value) nextQ()
+  } else if (key === 'm') { e.preventDefault(); toggleMark() }
+}
+
 // ===== 计时（基于服务端 expires_at 绝对时间，刷新不回血）=====
 function startTimer() {
   clearInterval(timerHandle)
@@ -321,10 +407,17 @@ function startTimer() {
 function askSubmit() {
   if (submitting.value || !exam.value) return
   cancelPending()
-  if (answeredCount.value < exam.value.total) {
+  const blank = exam.value.total - answeredCount.value
+  const viewedOnly = exam.value.mode === 'practice'
+    ? exam.value.questions.filter(q => feedback.value[q.seq] && !(answers.value[q.seq] || '').length).length
+    : 0
+  if (blank > 0 || viewedOnly > 0) {
+    const parts = []
+    if (blank > 0) parts.push(`还有 ${blank} 题未作答`)
+    if (viewedOnly > 0) parts.push(`${viewedOnly} 题仅查看了答案未作答`)
     Modal.confirm({
       title: '确认交卷？',
-      content: `还有 ${exam.value.total - answeredCount.value} 题未作答，未作答的题按错误计入成绩。`,
+      content: `${parts.join('；')}，未作答的 ${blank + viewedOnly} 题将按错误计入成绩。`,
       okText: '交卷',
       cancelText: '继续答题',
       onOk: () => doSubmit(),
@@ -346,7 +439,13 @@ async function doSubmit() {
     })
     if (!r.ok) {
       const e = await r.json().catch(() => ({}))
-      Message.error(e.detail || '交卷失败，请重试')
+      Message.error(typeof e.detail === 'string' ? e.detail : '交卷失败，请重试')
+      // 试卷已交卷/不存在/非本机：无需停留，直接回首页
+      if ([400, 403, 404].includes(r.status)) {
+        clearInterval(timerHandle); timerHandle = null
+        clearActive()
+        emit('exit')
+      }
       return
     }
     const data = await r.json()
@@ -361,39 +460,48 @@ async function doSubmit() {
 }
 
 function exitExam() {
-  Modal.confirm({
-    title: '退出考试？',
-    content: '退出将丢弃本次考试，已作答内容不会保存为成绩。',
-    okText: '退出',
-    cancelText: '继续答题',
-    okButtonProps: { status: 'danger' },
-    onBeforeOk: () => {
-      clearInterval(timerHandle); timerHandle = null
-      cancelPending()
-      clearActive()
-      emit('exit')
-      return true
-    },
-  })
+  cancelPending()
+  exitOpen.value = true
+}
+
+function submitAndExit() {
+  exitOpen.value = false
+  doSubmit()
+}
+
+async function abandonExit() {
+  if (submitting.value) return
+  exitOpen.value = false
+  cancelPending()
+  try {
+    // 作废本次试卷（连带 exam_items），避免未交卷记录出现在历史考试
+    await fetch(`/api/exams/${exam.value.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+  } catch (e) { /* 网络异常也照常本地退出 */ }
+  clearInterval(timerHandle); timerHandle = null
+  clearActive()
+  emit('exit')
 }
 
 // ===== 进行中试卷暂存（刷新可恢复）=====
 function persist() {
   saveActive({
     exam_id: exam.value.exam_id, mode: exam.value.mode, total: exam.value.total,
-    answers: answers.value, idx: idx.value,
+    answers: answers.value, idx: idx.value, marked: marked.value,
     started_at: exam.value.started_at, expires_at: exam.value.expires_at,
     answered: answeredCount.value,
   })
 }
-watch([answers, idx, feedback], persist, { deep: true })
+watch([answers, idx, feedback, marked], persist, { deep: true })
 
 onMounted(() => {
   startTimer()
+  rejudgePending()
   persist()
+  window.addEventListener('keydown', onKeydown)
 })
 onUnmounted(() => {
   clearInterval(timerHandle)
   cancelPending()
+  window.removeEventListener('keydown', onKeydown)
 })
 </script>

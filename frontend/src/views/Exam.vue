@@ -22,22 +22,22 @@
             <template v-if="resumeExpired"> · 已超时，继续将自动交卷</template></span>
         </div>
         <div class="resume-actions">
-          <a-button type="primary" size="small" @click="resumeExam">继续答题</a-button>
-          <a-button size="small" @click="discardResume">放弃</a-button>
+          <a-button type="primary" size="small" :disabled="starting" @click="resumeExam">继续答题</a-button>
+          <a-button size="small" :disabled="starting" @click="discardResume">放弃</a-button>
         </div>
       </section>
 
       <!-- 快捷开始 -->
       <section class="quick-row">
-        <button type="button" class="quick-card" @click="quickStart('real')">
+        <button type="button" class="quick-card" :disabled="starting" @click="quickStart('real')">
           <span class="quick-title">真实考试</span>
           <span class="quick-desc">65 题 · 90 分钟 · 考试模式 · 乱序</span>
         </button>
-        <button type="button" class="quick-card" @click="quickStart('seq')">
+        <button type="button" class="quick-card" :disabled="starting" @click="quickStart('seq')">
           <span class="quick-title">顺序刷题</span>
           <span class="quick-desc">全量 719 题 · 不限时 · 练习模式 · 按题号顺序</span>
         </button>
-        <button type="button" class="quick-card" @click="quickStart('sprint')">
+        <button type="button" class="quick-card" :disabled="starting" @click="quickStart('sprint')">
           <span class="quick-title">快速练手</span>
           <span class="quick-desc">20 题 · 不限时 · 练习模式 · 乱序</span>
         </button>
@@ -56,7 +56,7 @@
               <a-option :value="100">100 题</a-option>
               <a-option :value="-1">自定义…</a-option>
             </a-select>
-            <a-input-number v-if="cfg.count === -1" v-model="cfg.custom" :min="1" :max="meta.total || 719" placeholder="输入题数" />
+            <a-input-number v-if="cfg.count === -1" v-model="cfg.custom" :min="1" :max="meta.total || 719" :precision="0" placeholder="输入题数" />
           </div>
           <div class="cfg-item">
             <label>题目范围</label>
@@ -82,7 +82,7 @@
               <a-option :value="90">90 分钟（真实考试时长）</a-option>
               <a-option :value="-1">自定义…</a-option>
             </a-select>
-            <a-input-number v-if="cfg.limit_min === -1" v-model="cfg.customMin" :min="1" placeholder="分钟" />
+            <a-input-number v-if="cfg.limit_min === -1" v-model="cfg.customMin" :min="1" :precision="0" placeholder="分钟" />
           </div>
           <div class="cfg-item">
             <label>模式</label>
@@ -104,7 +104,7 @@
           <span>{{ modeDesc }}</span>
         </div>
         <div class="actions">
-          <a-button type="primary" size="large" :loading="starting" @click="startExam()">
+          <a-button type="primary" size="large" :loading="starting" :disabled="starting" @click="startExam()">
             {{ cfg.mode === 'exam' ? '开始考试' : '开始练习' }}
           </a-button>
           <span class="hint">{{ effectiveCount }} 题 · {{ cfg.limit_min === 0 ? '不限时' : effectiveMin + ' 分钟' }} · {{ cfg.order === 'seq' ? '顺序出题' : '乱序出题' }} · {{ onlyLabel }}</span>
@@ -115,37 +115,47 @@
       <section class="panel">
         <div class="filter-line">
           <h3 class="panel-title" style="margin:0">历史考试 <span class="hint">共 {{ historyTotal }} 次</span></h3>
-          <a-button v-if="historyTotal" size="small" status="danger" @click="clearHistory">清空全部</a-button>
+          <a-button v-if="historyTotal" size="small" status="danger" :disabled="starting" @click="clearHistory">清空全部</a-button>
         </div>
         <div v-if="!history.length" class="empty">还没有考试记录</div>
-        <table v-else class="rec-table">
-          <thead><tr><th>范围</th><th>模式</th><th>得分</th><th>用时</th><th>时间</th><th></th></tr></thead>
-          <tbody>
-            <tr v-for="e in history" :key="e.exam_id">
-              <td>{{ fmtScope(e) }}</td>
-              <td>{{ e.mode === 'exam' ? '考试' : '练习' }}</td>
-              <td :class="e.correct / e.total >= 0.7 ? 'ok' : 'bad'">{{ e.correct }}/{{ e.total }}</td>
-              <td>{{ fmtDur(e.duration_sec) }}</td>
-              <td class="time">{{ e.submitted_at || e.started_at }}</td>
-              <td class="row-actions">
-                <a-button size="mini" @click="viewHistory(e.exam_id)">查看</a-button>
-                <a-button size="mini" status="danger" @click="delHistory(e)">删除</a-button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <template v-else>
+          <div class="table-wrap">
+            <table class="rec-table history-table">
+              <thead><tr><th>范围</th><th>模式</th><th>得分</th><th>用时</th><th>时间</th><th></th></tr></thead>
+              <tbody>
+                <tr v-for="e in history" :key="e.exam_id">
+                  <td>{{ fmtScope(e) }}</td>
+                  <td>{{ e.mode === 'exam' ? '考试' : '练习' }}</td>
+                  <td :class="e.correct / e.total >= 0.7 ? 'ok' : 'bad'">{{ e.correct }}/{{ e.total }}</td>
+                  <td>{{ fmtDur(e.duration_sec) }}</td>
+                  <td class="time">{{ e.submitted_at || e.started_at }}</td>
+                  <td class="row-actions">
+                    <a-button size="mini" @click="viewHistory(e.exam_id)">查看</a-button>
+                    <a-button size="mini" status="danger" @click="delHistory(e)">删除</a-button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="historyTotal > historySize" class="pager">
+            <a-button size="small" :disabled="historyPage <= 1" @click="loadHistory(historyPage - 1)">上一页</a-button>
+            <span>第 {{ historyPage }} / {{ historyPages }} 页 · 共 {{ historyTotal }} 次</span>
+            <a-button size="small" :disabled="historyPage >= historyPages" @click="loadHistory(historyPage + 1)">下一页</a-button>
+          </div>
+        </template>
       </section>
     </template>
 
     <!-- ================= 答题 ================= -->
     <ExamRunner v-else-if="phase === 'doing'" :key="runnerKey" :exam="exam"
                 :initial-answers="resumeAnswers" :initial-idx="resumeIdx"
+                :initial-marked="resumeMarked"
                 @done="onDone" @exit="onExit" />
 
     <!-- ================= 成绩单 ================= -->
     <template v-else-if="phase === 'result'">
       <section class="hero">
-        <h1>考试完成</h1>
+        <h1>{{ resultTitle }}</h1>
         <p>成绩单 · {{ result.submitted_at }}</p>
       </section>
       <section class="panel score-panel" :class="result.passed ? 'pass' : 'fail'">
@@ -221,10 +231,14 @@ const cfg = ref({ count: 65, custom: 30, domain: '', limit_min: 90, customMin: 4
 const exam = ref(null)
 const resumeAnswers = ref({})
 const resumeIdx = ref(0)
+const resumeMarked = ref({})
 const runnerKey = ref(0)
 const result = ref(null)
+const resultFromHistory = ref(false)
 const history = ref([])
 const historyTotal = ref(0)
+const historyPage = ref(1)
+const historySize = 10
 const reviewFilter = ref('')
 const resume = ref(null)
 const resumeExpired = ref(false)
@@ -238,6 +252,11 @@ const modeDesc = computed(() => cfg.value.mode === 'exam'
   : '单选点选即判分：答对 0.6 秒自动进下一题；答错就地展开解析；多选选完点「确认答案」才判分；不会的题可点「查看解析」（按未作答计，交卷后进错题本）。')
 const filteredResults = computed(() =>
   reviewFilter.value === 'wrong' ? (result.value?.results || []).filter(r => !r.correct) : (result.value?.results || []))
+const resultTitle = computed(() => {
+  if (resultFromHistory.value) return '历史成绩'
+  return exam.value?.mode === 'practice' ? '练习完成' : '考试完成'
+})
+const historyPages = computed(() => Math.max(1, Math.ceil(historyTotal.value / historySize)))
 
 function fmtDur(sec) {
   sec = Number(sec || 0)
@@ -252,16 +271,34 @@ function fmtScope(e) {
   if (s === 'wrong') return '错题重练'
   return s
 }
+function errText(e, fallback) {
+  const d = e && e.detail
+  return typeof d === 'string' && d ? d : fallback
+}
 
 // ===== 数据加载 =====
-async function loadHistory() {
-  const r = await fetch(`/api/exams?device_id=${device}&size=10`)
-  const d = await r.json()
-  history.value = d.items || []
-  historyTotal.value = d.total || 0
+async function loadHistory(p = historyPage.value) {
+  p = Math.max(1, p)
+  try {
+    const r = await fetch(`/api/exams?device_id=${encodeURIComponent(device)}&size=${historySize}&page=${p}`)
+    if (!r.ok) throw new Error('bad status')
+    const d = await r.json()
+    history.value = d.items || []
+    historyTotal.value = d.total || 0
+    historyPage.value = d.page || p
+    // 删除后当前页可能变空：回退一页
+    if (!history.value.length && historyTotal.value > 0 && historyPage.value > 1) {
+      await loadHistory(historyPage.value - 1)
+    }
+  } catch (e) {
+    Message.error('历史考试加载失败，请稍后重试')
+  }
 }
 async function refreshStats() {
-  try { stats.value = await (await fetch(`/api/stats?device_id=${device}`)).json() } catch (e) { /* ignore */ }
+  try {
+    const r = await fetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
+    if (r.ok) stats.value = await r.json()
+  } catch (e) { /* 统计加载失败不阻塞页面 */ }
 }
 function checkResume() {
   const a = loadActive()
@@ -275,7 +312,7 @@ async function resumeExam() {
   if (!a) { resume.value = null; return }
   starting.value = true
   try {
-    const r = await fetch(`/api/exam/${a.exam_id}/paper?device_id=${device}`)
+    const r = await fetch(`/api/exam/${a.exam_id}/paper?device_id=${encodeURIComponent(device)}`)
     if (!r.ok) {
       clearActive(); resume.value = null
       Message.warning('该试卷已失效或已提交，无法继续')
@@ -285,6 +322,7 @@ async function resumeExam() {
     exam.value = await r.json()
     resumeAnswers.value = a.answers || {}
     resumeIdx.value = a.idx || 0
+    resumeMarked.value = a.marked || {}
     runnerKey.value++
     resume.value = null
     phase.value = 'doing'
@@ -297,19 +335,43 @@ async function resumeExam() {
 function discardResume() {
   Modal.confirm({
     title: '放弃未完成的试卷？',
-    content: '已作答内容将被丢弃，且不会保存为成绩。',
+    content: '已作答内容将被丢弃，本次试卷作废（不计成绩、不写答题记录）。',
     okText: '放弃', cancelText: '取消',
     okButtonProps: { status: 'danger' },
-    onBeforeOk: () => { clearActive(); resume.value = null; return true },
+    onBeforeOk: async () => {
+      const a = loadActive()
+      if (a) {
+        try {
+          await fetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+        } catch (e) { /* 忽略网络异常，本地标记照常清除 */ }
+      }
+      clearActive(); resume.value = null
+      return true
+    },
   })
 }
 
 // ===== 开始考试 =====
+const QUICK_PRESETS = {
+  real: { title: '真实考试', desc: '65 题 · 90 分钟 · 考试模式 · 乱序', preset: { count: 65, limit_min: 90, mode: 'exam', order: 'random', only: 'all', domain: '' } },
+  seq: { title: '顺序刷题', desc: '全量 719 题 · 不限时 · 练习模式 · 按题号顺序', preset: { count: 0, limit_min: 0, mode: 'practice', order: 'seq', only: 'all', domain: '' } },
+  sprint: { title: '快速练手', desc: '20 题 · 不限时 · 练习模式 · 乱序', preset: { count: 20, limit_min: 0, mode: 'practice', order: 'random', only: 'all', domain: '' } },
+}
+// 快捷入口统一二次确认，不直接进入刷题界面
 function quickStart(kind) {
-  if (kind === 'real') Object.assign(cfg.value, { count: 65, limit_min: 90, mode: 'exam', order: 'random', only: 'all', domain: '' })
-  else if (kind === 'seq') Object.assign(cfg.value, { count: 0, limit_min: 0, mode: 'practice', order: 'seq', only: 'all', domain: '' })
-  else Object.assign(cfg.value, { count: 20, limit_min: 0, mode: 'practice', order: 'random', only: 'all', domain: '' })
-  startExam()
+  if (starting.value) return
+  const p = QUICK_PRESETS[kind]
+  if (!p) return
+  Modal.confirm({
+    title: `开始${p.title}？`,
+    content: `${p.desc}。确认后立即组卷并进入答题${p.preset.mode === 'exam' ? '，考试模式中途退出不会保存成绩' : ''}。`,
+    okText: '开始',
+    cancelText: '取消',
+    onOk: () => {
+      Object.assign(cfg.value, p.preset)
+      startExam()
+    },
+  })
 }
 
 function startExam(fromConfirm = false) {
@@ -318,7 +380,16 @@ function startExam(fromConfirm = false) {
       title: '放弃未完成的试卷？',
       content: '检测到还有一份未交卷的试卷，开始新的考试将放弃它。',
       okText: '放弃并开始', cancelText: '取消',
-      onOk: () => startExam(true),
+      onOk: async () => {
+        const a = loadActive()
+        if (a) {
+          try {
+            await fetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+          } catch (e) { /* 忽略网络异常 */ }
+          clearActive()
+        }
+        doStart()
+      },
     })
     return
   }
@@ -326,37 +397,46 @@ function startExam(fromConfirm = false) {
 }
 
 async function doStart() {
+  if (starting.value) return
   setupErr.value = ''
   const raw = rawCount.value
   const min = effectiveMin.value
   if (cfg.value.count === -1 && (!raw || raw < 1)) { setupErr.value = '自定义题数必须大于 0'; return }
   if (cfg.value.count !== 0 && cfg.value.count !== -1 && raw < 1) { setupErr.value = '题数必须大于 0'; return }
   if (cfg.value.limit_min === -1 && (!min || min < 1)) { setupErr.value = '自定义时长必须大于 0 分钟'; return }
-  clearActive()
   starting.value = true
   try {
     const r = await fetch('/api/exam/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        device_id: device, count: raw,
+        device_id: device, count: Math.round(raw),
         domain: cfg.value.domain,
         mode: cfg.value.mode,
-        limit_min: min,
+        limit_min: Math.round(min),
         order: cfg.value.order,
         only: cfg.value.only,
       }),
     })
-    if (!r.ok) { const e = await r.json().catch(() => ({})); setupErr.value = e.detail || '组卷失败'; return }
-    exam.value = await r.json()
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}))
+      setupErr.value = errText(e, '参数不合法，请检查题数与时长后重试')
+      return
+    }
+    const data = await r.json()
+    // 组卷成功后再清掉旧试卷的本地恢复标记（失败时保留，不丢旧进度）
+    clearActive()
+    exam.value = data
     resumeAnswers.value = {}
     resumeIdx.value = 0
+    resumeMarked.value = {}
     runnerKey.value++
     result.value = null
+    resultFromHistory.value = false
     resume.value = null
     phase.value = 'doing'
   } catch (e) {
-    setupErr.value = '网络异常，组卷失败'
+    setupErr.value = '网络异常，组卷失败，请重试'
   } finally {
     starting.value = false
   }
@@ -364,10 +444,11 @@ async function doStart() {
 
 function onDone(data) {
   result.value = data
+  resultFromHistory.value = false
   phase.value = 'result'
   reviewFilter.value = ''
   window.scrollTo({ top: 0 })
-  Promise.all([loadHistory(), refreshStats()])
+  Promise.all([loadHistory(1), refreshStats()])
   checkResume()
 }
 function onExit() {
@@ -380,30 +461,40 @@ function backToSetup() {
   phase.value = 'setup'
   exam.value = null
   result.value = null
+  resultFromHistory.value = false
   checkResume()
   loadHistory()
 }
 
 // ===== 历史考试 =====
 async function viewHistory(examId) {
-  const r = await fetch(`/api/exams/${examId}?device_id=${device}`)
-  if (!r.ok) { Message.error('加载成绩单失败'); return }
-  const data = await r.json()
-  exam.value = { exam_id: examId, mode: data.exam.mode, total: data.exam.total }
-  result.value = {
-    total: data.exam.total, correct: data.exam.correct,
-    rate: Math.round((data.exam.correct || 0) / data.exam.total * 1000) / 10,
-    passed: (data.exam.correct || 0) / data.exam.total >= 0.7,
-    duration_sec: data.exam.duration_sec, submitted_at: data.exam.submitted_at,
-    results: data.items.map(i => ({
-      seq: i.seq, user_answer: i.user_answer, correct_answer: i.correct_answer,
-      correct: !!i.is_correct, explain: i.explain || '', stem: i.stem || '',
-      options: i.options || [],
-    })),
+  try {
+    const r = await fetch(`/api/exams/${examId}?device_id=${encodeURIComponent(device)}`)
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}))
+      Message.error(errText(e, '加载成绩单失败'))
+      return
+    }
+    const data = await r.json()
+    exam.value = { exam_id: examId, mode: data.exam.mode, total: data.exam.total }
+    result.value = {
+      total: data.exam.total, correct: data.exam.correct,
+      rate: Math.round((data.exam.correct || 0) / data.exam.total * 1000) / 10,
+      passed: (data.exam.correct || 0) / data.exam.total >= 0.7,
+      duration_sec: data.exam.duration_sec, submitted_at: data.exam.submitted_at,
+      results: data.items.map(i => ({
+        seq: i.seq, user_answer: i.user_answer, correct_answer: i.correct_answer,
+        correct: !!i.is_correct, explain: i.explain || '', stem: i.stem || '',
+        options: i.options || [],
+      })),
+    }
+    resultFromHistory.value = true
+    phase.value = 'result'
+    reviewFilter.value = ''
+    window.scrollTo({ top: 0 })
+  } catch (e) {
+    Message.error('网络异常，加载成绩单失败')
   }
-  phase.value = 'result'
-  reviewFilter.value = ''
-  window.scrollTo({ top: 0 })
 }
 
 function delHistory(e) {
@@ -413,11 +504,16 @@ function delHistory(e) {
     okText: '删除', cancelText: '取消',
     okButtonProps: { status: 'danger' },
     onOk: async () => {
-      const r = await fetch(`/api/exams/${e.exam_id}?device_id=${device}`, { method: 'DELETE' })
-      if (!r.ok) { Message.error('删除失败'); return }
-      Message.success('已删除该次考试记录')
-      await Promise.all([loadHistory(), refreshStats()])
-      checkResume()
+      try {
+        const r = await fetch(`/api/exams/${e.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+        if (!r.ok) { Message.error('删除失败，请重试'); return }
+        Message.success('已删除该次考试记录')
+        const nextPage = history.value.length === 1 && historyPage.value > 1 ? historyPage.value - 1 : historyPage.value
+        await Promise.all([loadHistory(nextPage), refreshStats()])
+        checkResume()
+      } catch (err) {
+        Message.error('网络异常，删除失败')
+      }
     },
   })
 }
@@ -429,15 +525,19 @@ function clearHistory() {
     okText: '清空', cancelText: '取消',
     okButtonProps: { status: 'danger' },
     onOk: async () => {
-      const r = await fetch('/api/exams/clear', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_id: device }),
-      })
-      if (!r.ok) { Message.error('清空失败'); return }
-      Message.success('已清空历史考试')
-      await Promise.all([loadHistory(), refreshStats()])
-      checkResume()
+      try {
+        const r = await fetch('/api/exams/clear', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device_id: device }),
+        })
+        if (!r.ok) { Message.error('清空失败，请重试'); return }
+        Message.success('已清空历史考试')
+        await Promise.all([loadHistory(1), refreshStats()])
+        checkResume()
+      } catch (err) {
+        Message.error('网络异常，清空失败')
+      }
     },
   })
 }
@@ -445,7 +545,7 @@ function clearHistory() {
 onMounted(async () => {
   checkResume()
   refreshStats()
-  loadHistory()
+  loadHistory(1)
   try {
     const [m, d] = await Promise.all([
       fetch('/api/meta').then(r => r.json()),
@@ -462,6 +562,7 @@ onMounted(async () => {
       exam.value = JSON.parse(cached)
       resumeAnswers.value = {}
       resumeIdx.value = 0
+      resumeMarked.value = {}
       runnerKey.value++
       phase.value = 'doing'
       resume.value = null

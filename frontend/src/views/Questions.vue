@@ -56,8 +56,12 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Message } from '@arco-design/web-vue'
 import { getDeviceId } from '../device.js'
 
+const route = useRoute()
+const router = useRouter()
 const meta = ref({})
 const items = ref([])
 const total = ref(0)
@@ -70,6 +74,18 @@ const domains = ref([])
 const loading = ref(false)
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / size)))
 
+const str = v => (Array.isArray(v) ? (v[0] || '') : (v || ''))
+
+// 筛选条件 / 页码同步到 URL，进详情返回后不丢状态
+function syncQuery(p) {
+  const q = {}
+  if (keyword.value.trim()) q.keyword = keyword.value.trim()
+  if (status.value) q.status = status.value
+  if (domain.value) q.domain = domain.value
+  if (p > 1) q.page = String(p)
+  router.replace({ path: '/questions', query: q })
+}
+
 async function load(p) {
   loading.value = true
   try {
@@ -78,21 +94,34 @@ async function load(p) {
       domain: domain.value, device_id: getDeviceId()
     })
     const r = await fetch('/api/questions?' + params)
+    if (!r.ok) throw new Error('bad status')
     const data = await r.json()
     items.value = data.items
     total.value = data.total
     page.value = data.page
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  } catch (e) {
+    Message.error('题库加载失败，请稍后重试')
   } finally {
     loading.value = false
   }
 }
-function reload(p) { load(p) }
+function reload(p) {
+  syncQuery(p)
+  load(p)
+}
 
 onMounted(async () => {
-  const [mr, dr] = await Promise.all([fetch('/api/meta'), fetch('/api/domains')])
-  meta.value = await mr.json()
-  domains.value = await dr.json()
-  load(1)
+  // 从 URL 恢复筛选条件与页码
+  page.value = Math.max(1, parseInt(str(route.query.page), 10) || 1)
+  keyword.value = str(route.query.keyword)
+  status.value = str(route.query.status)
+  domain.value = str(route.query.domain)
+  try {
+    const [mr, dr] = await Promise.all([fetch('/api/meta'), fetch('/api/domains')])
+    if (mr.ok) meta.value = await mr.json()
+    if (dr.ok) domains.value = await dr.json()
+  } catch (e) { /* 统计/考域失败不阻塞列表 */ }
+  load(page.value)
 })
 </script>

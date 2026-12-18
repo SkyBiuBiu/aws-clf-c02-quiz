@@ -127,7 +127,7 @@ class ExamCreateIn(BaseModel):
     count: int = 0            # 0 = 全量
     domain: str = ""          # 空 = 全部考域
     mode: str = "exam"        # exam=交卷后出分 / practice=每题即反馈
-    limit_min: int = 0        # 0 = 不限时
+    limit_min: float = 0     # 0 = 不限时（容错小数，服务端取整）
     seqs: list = []           # 指定题号列表（错题重练），非空时忽略 count/domain/order/only
     scope: str = ""           # 组卷来源标记，如 '错题重练'
     order: str = "random"     # random=乱序 / seq=按题号顺序
@@ -241,7 +241,8 @@ def exam_create(inp: ExamCreateIn):
     """创建试卷：范围/考域/顺序/只刷未做/只刷错题，返回题目（不含答案），落 exams/exam_items"""
     now = _now()
     now_epoch = int(time.time())
-    expires_at = now_epoch + inp.limit_min * 60 if inp.limit_min > 0 else None
+    limit_min = max(0, int(inp.limit_min or 0))
+    expires_at = now_epoch + limit_min * 60 if limit_min > 0 else None
 
     with _db() as c:
         if inp.seqs:
@@ -273,13 +274,16 @@ def exam_create(inp: ExamCreateIn):
             else:
                 picked = random.sample(pool, count)
                 order = "random"
-            parts = ["全量" if inp.count == 0 else f"{count}题"]
+            base = ("全量" if only == "all" else ("全部未做" if only == "unanswered" else "全部错题")) \
+                if inp.count == 0 else f"{count}题"
+            parts = [base]
             if inp.domain:
                 parts.append(inp.domain)
-            if only == "unanswered":
-                parts.append("未做")
-            elif only == "wrong":
-                parts.append("错题")
+            if inp.count != 0:
+                if only == "unanswered":
+                    parts.append("未做")
+                elif only == "wrong":
+                    parts.append("错题")
             parts.append("顺序" if order == "seq" else "乱序")
             scope = " · ".join(parts)
 
@@ -291,7 +295,7 @@ def exam_create(inp: ExamCreateIn):
             "INSERT INTO exams(exam_id,device_id,scope,mode,total,duration_sec,limit_min,started_at,expires_at) "
             "VALUES(?,?,?,?,?,?,?,?,?)",
             (exam_id, inp.device_id, scope, inp.mode, count, 0,
-             inp.limit_min if inp.limit_min > 0 else None, now, expires_at))
+             limit_min if limit_min > 0 else None, now, expires_at))
         for q in picked:
             c.execute(
                 "INSERT INTO exam_items(exam_id,seq,correct_answer) VALUES(?,?,?)",
@@ -299,7 +303,7 @@ def exam_create(inp: ExamCreateIn):
 
     return {
         "exam_id": exam_id, "mode": inp.mode, "total": count,
-        "limit_min": inp.limit_min if inp.limit_min > 0 else None,
+        "limit_min": limit_min if limit_min > 0 else None,
         "domain": inp.domain, "order": order, "only": only, "scope": scope,
         "started_at": now, "expires_at": expires_at,
         "questions": [_question_public(q) for q in picked],
@@ -395,13 +399,15 @@ def exam_submit(inp: ExamSubmitIn):
 
 @app.get("/api/exams")
 def exams(device_id: str, page: int = 1, size: int = 20):
-    """考试历史列表"""
+    """考试历史列表（只含已交卷的，未交卷/已放弃的不出现）"""
     page = max(1, page); size = min(100, max(1, size))
     with _db() as c:
-        total = c.execute("SELECT COUNT(*) FROM exams WHERE device_id=?", (device_id,)).fetchone()[0]
+        total = c.execute("SELECT COUNT(*) FROM exams WHERE device_id=? AND submitted_at IS NOT NULL",
+                          (device_id,)).fetchone()[0]
         rows = c.execute(
             "SELECT exam_id,scope,mode,total,correct,duration_sec,limit_min,started_at,submitted_at "
-            "FROM exams WHERE device_id=? ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?",
+            "FROM exams WHERE device_id=? AND submitted_at IS NOT NULL "
+            "ORDER BY submitted_at DESC, rowid DESC LIMIT ? OFFSET ?",
             (device_id, size, (page - 1) * size)).fetchall()
     return {"total": total, "page": page, "size": size, "items": [dict(r) for r in rows]}
 
@@ -446,6 +452,8 @@ def exam_detail(exam_id: str, device_id: str):
             raise HTTPException(404, "试卷不存在")
         if exam["device_id"] != device_id:
             raise HTTPException(403, "设备不匹配")
+        if not exam["submitted_at"]:
+            raise HTTPException(400, "该试卷尚未交卷")
         rows = c.execute(
             "SELECT seq,user_answer,correct_answer,is_correct FROM exam_items WHERE exam_id=? ORDER BY rowid",
             (exam_id,)).fetchall()
@@ -462,8 +470,8 @@ def exam_detail(exam_id: str, device_id: str):
 
 
 @app.get("/api/wrong")
-def wrong(device_id: str, page: int = 1, size: int = 50):
-    """错题本：每道题最近一次作答为错误的题（已标记掌握/最近答对的自动排除）"""
+def wrong(device_id: str, page: int = 1, size: int = 50, domain: str = ""):
+    """错题本：每道题最近一次作答为错误的题（已标记掌握/最近答对的自动排除），支持按考域筛选"""
     page = max(1, page); size = min(200, max(1, size))
     with _db() as c:
         rows = c.execute(
@@ -474,6 +482,8 @@ def wrong(device_id: str, page: int = 1, size: int = 50):
             "AND NOT EXISTS (SELECT 1 FROM mastered m WHERE m.device_id=r.device_id AND m.seq=r.seq) "
             "ORDER BY wrong_cnt DESC, r.id DESC",
             (device_id, device_id)).fetchall()
+        if domain:
+            rows = [r for r in rows if QMAP.get(r["seq"], {}).get("domain", "D3") == domain]
         total = len(rows)
         sliced = rows[(page - 1) * size: page * size]
         items = []

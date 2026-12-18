@@ -15,11 +15,16 @@
           <a-option value="">全部考域</a-option>
           <a-option v-for="d in domains" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</a-option>
         </a-select>
-        <a-button type="primary" :disabled="!items.length" @click="repractice">重练本页错题</a-button>
+        <a-button type="primary" :disabled="!items.length || starting" :loading="starting" @click="repractice">重练本页错题</a-button>
+      </div>
+
+      <div v-if="undoSeq" class="undo-bar">
+        <span>已将 #{{ undoSeq }} 标记为「已掌握」，从错题本移出</span>
+        <a @click="undoMaster">撤销</a>
       </div>
 
       <div v-if="loading" class="loading">加载中…</div>
-      <div v-else-if="!items.length" class="empty">没有错题，继续保持！</div>
+      <div v-else-if="!items.length" class="empty">{{ domain ? '该考域下没有错题' : '没有错题，继续保持！' }}</div>
       <div v-else>
         <div v-for="q in items" :key="q.seq" class="wrong-item">
           <div class="wrong-head">
@@ -41,9 +46,9 @@
         </div>
 
         <div class="pager">
-          <a-button size="small" :disabled="page <= 1" @click="reload(page - 1)">上一页</a-button>
+          <a-button size="small" :disabled="page <= 1" @click="load(page - 1)">上一页</a-button>
           <span>第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 题</span>
-          <a-button size="small" :disabled="page >= totalPages" @click="reload(page + 1)">下一页</a-button>
+          <a-button size="small" :disabled="page >= totalPages" @click="load(page + 1)">下一页</a-button>
         </div>
       </div>
     </section>
@@ -51,9 +56,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { Modal, Message } from '@arco-design/web-vue'
 import { getDeviceId } from '../device.js'
+import { loadActive, clearActive } from '../session.js'
 
 const router = useRouter()
 const device = getDeviceId()
@@ -64,27 +71,47 @@ const page = ref(1)
 const size = 20
 const domain = ref('')
 const loading = ref(true)
+const starting = ref(false)
 const masteredCount = ref(0)
+const undoSeq = ref(0)
+let undoTimer = null
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / size)))
 
 function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
 
+async function refreshStats() {
+  try {
+    const r = await fetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
+    if (r.ok) masteredCount.value = (await r.json()).wrong_mastered || 0
+  } catch (e) { /* ignore */ }
+}
+
 onMounted(async () => {
-  domains.value = await fetch('/api/domains').then(r => r.json())
-  const s = await fetch(`/api/stats?device_id=${device}`).then(r => r.json())
-  masteredCount.value = s.wrong_mastered || 0
+  try {
+    const d = await fetch('/api/domains')
+    if (d.ok) domains.value = await d.json()
+  } catch (e) { /* 考域加载失败不影响列表 */ }
+  refreshStats()
   load(1)
 })
+onUnmounted(() => { if (undoTimer) clearTimeout(undoTimer) })
 
 async function load(p) {
   loading.value = true
   try {
     const params = new URLSearchParams({ device_id: device, page: p, size, domain: domain.value })
     const r = await fetch('/api/wrong?' + params)
+    if (!r.ok) throw new Error('bad status')
     const data = await r.json()
-    items.value = data.items
-    total.value = data.total
-    page.value = data.page
+    items.value = data.items || []
+    total.value = data.total || 0
+    page.value = data.page || p
+    // 标记掌握/删除后当前页可能变空：回退一页
+    if (!items.value.length && total.value > 0 && page.value > 1) {
+      await load(page.value - 1)
+    }
+  } catch (e) {
+    Message.error('错题本加载失败，请稍后重试')
   } finally {
     loading.value = false
   }
@@ -92,25 +119,88 @@ async function load(p) {
 function reload(p) { load(p) }
 
 async function master(seq) {
-  await fetch('/api/wrong/master', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: device, seq }),
-  })
-  masteredCount.value++
-  await load(page.value)
+  try {
+    const r = await fetch('/api/wrong/master', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: device, seq }),
+    })
+    if (!r.ok) { Message.error('操作失败，请重试'); return }
+    undoSeq.value = seq
+    if (undoTimer) clearTimeout(undoTimer)
+    // 撤销条保留 15 秒，足够用户看清并决定是否撤销
+    undoTimer = setTimeout(() => { undoSeq.value = 0 }, 15000)
+    await Promise.all([refreshStats(), load(page.value)])
+  } catch (e) {
+    Message.error('网络异常，操作失败')
+  }
 }
 
-async function repractice() {
+async function undoMaster() {
+  const seq = undoSeq.value
+  if (!seq) return
+  undoSeq.value = 0
+  if (undoTimer) { clearTimeout(undoTimer); undoTimer = null }
+  try {
+    const r = await fetch('/api/wrong/unmaster', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: device, seq }),
+    })
+    if (!r.ok) { Message.error('撤销失败，请重试'); return }
+    Message.success(`已撤销 #${seq} 的掌握标记`)
+    await Promise.all([refreshStats(), load(page.value)])
+  } catch (e) {
+    Message.error('网络异常，撤销失败')
+  }
+}
+
+async function doRepractice() {
   const seqs = items.value.map(q => q.seq)
-  const r = await fetch('/api/exam/create', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: device, seqs, mode: 'practice', limit_min: 0, scope: '错题重练' }),
-  })
-  if (!r.ok) return
-  const examData = await r.json()
-  sessionStorage.setItem('aws_quiz_exam', JSON.stringify(examData))
-  router.push('/')
+  starting.value = true
+  try {
+    const r = await fetch('/api/exam/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: device, seqs, mode: 'practice', limit_min: 0, scope: '错题重练' }),
+    })
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}))
+      Message.warning(typeof e.detail === 'string' ? e.detail : '组卷失败，请重试')
+      return
+    }
+    const examData = await r.json()
+    clearActive()
+    sessionStorage.setItem('aws_quiz_exam', JSON.stringify(examData))
+    router.push('/')
+  } catch (e) {
+    Message.error('网络异常，组卷失败')
+  } finally {
+    starting.value = false
+  }
+}
+
+function repractice() {
+  if (!items.value.length || starting.value) return
+  if (loadActive()) {
+    Modal.confirm({
+      title: '覆盖未完成的试卷？',
+      content: '检测到还有一份未交卷的试卷，开始错题重练将放弃它（原试卷作废，不计成绩）。',
+      okText: '放弃并重练', cancelText: '取消',
+      okButtonProps: { status: 'danger' },
+      onOk: async () => {
+        const a = loadActive()
+        if (a) {
+          try {
+            await fetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+          } catch (e) { /* 忽略网络异常 */ }
+          clearActive()
+        }
+        await doRepractice()
+      },
+    })
+    return
+  }
+  doRepractice()
 }
 </script>
