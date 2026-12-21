@@ -5,6 +5,9 @@ from pathlib import Path
 
 APP_VERSION = "v2.1.0"
 
+# 试卷分片下发大小：首屏只返回 1 个分片，其余按需/后台空闲预取，避免 719 题整卷阻塞首屏
+EXAM_CHUNK_SIZE = 20
+
 BASE = Path(__file__).resolve().parent
 QUESTIONS = json.loads((BASE / "questions.json").read_text(encoding="utf-8"))
 QMAP = {q["seq"]: q for q in QUESTIONS}

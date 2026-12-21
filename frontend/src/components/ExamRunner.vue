@@ -42,7 +42,7 @@
              @touchend="onDeckTouchEnd" @touchcancel="onDeckTouchCancel"
              @click.capture="onDeckClickCapture">
           <section class="panel q-panel" :style="deckStyle">
-            <div class="q-scroll">
+            <div v-if="currentReady" class="q-scroll">
               <div class="q-head">
                 <span class="q-no big">#{{ current.seq }}</span>
                 <span v-if="current.orig !== current.seq" class="orig">原题号 {{ current.orig }}</span>
@@ -63,7 +63,7 @@
               </p>
 
               <div class="options" role="group" :aria-label="current.multi ? '多选题选项' : '单选题选项'">
-                <button v-for="opt in current.options" :key="opt.label" type="button"
+                <button v-for="opt in current.options" :key="current.seq + '-' + opt.label" type="button"
                         class="option" :class="optClass(opt.label)"
                         :aria-pressed="selected.includes(opt.label)"
                         :aria-label="`选项 ${opt.label}：${opt.text}`"
@@ -96,6 +96,13 @@
                 <ExplainBox v-if="showExplain" :text="fb.explain || '原始资料未提供解析'"
                             :tone="fb.correct ? 'ok' : 'bad'" />
               </div>
+            </div>
+            <div v-else class="q-scroll q-loading-wrap" aria-live="polite">
+              <div v-if="loadError" class="loading">
+                题目加载失败，请检查网络后重试
+                <a-button size="small" style="margin-left:8px" @click="retryLoad">重试</a-button>
+              </div>
+              <div v-else class="loading">题目加载中…</div>
             </div>
 
             <div class="runner-bar">
@@ -196,6 +203,7 @@ import AnswerSheet from './AnswerSheet.vue'
 import ExplainBox from './ExplainBox.vue'
 import { getDeviceId, apiFetch } from '../device.js'
 import { saveActive, clearActive } from '../session.js'
+import { ensureQuestion, prefetchAll } from '../examStore.js'
 
 const props = defineProps({
   exam: { type: Object, required: true },
@@ -240,6 +248,13 @@ let pendingNext = null
 let hintTimer = null
 
 const current = computed(() => exam.value.questions[idx.value] || {})
+// 题目按分片加载：未加载的分片占位对象只有 seq，页面展示加载态
+const currentReady = computed(() => {
+  const c = current.value
+  return !!(c && c._loaded !== false && Array.isArray(c.options))
+})
+const loadError = ref(false)
+let loadToken = 0
 const isRecite = computed(() => exam.value.mode === 'recite')
 const modeTagColor = computed(() => exam.value.mode === 'exam' ? 'orange' : (isRecite.value ? 'green' : 'blue'))
 const modeTagText = computed(() => exam.value.mode === 'exam' ? '考试模式' : (isRecite.value ? '背题模式' : '练习模式'))
@@ -331,7 +346,7 @@ function toggleSet(seq, label) {
 
 function onOption(label) {
   const q = current.value
-  if (!q || !q.seq || isRecite.value) return
+  if (!q || !q.seq || !currentReady.value || isRecite.value) return
   if (exam.value.mode === 'practice') {
     if (feedback.value[q.seq] || checking.value === q.seq) return   // 已判分/判分中锁定
     if (q.multi) {
@@ -358,9 +373,79 @@ function localFeedback(q, answer) {
 
 function applyFeedback(seq, d, allowAuto) {
   feedback.value = { ...feedback.value, [seq]: d }
+  // 练习模式逐题落库：作答立即保存（失败进本地重试队列）；仅查看解析单独标记，不计错题
+  if (exam.value.mode === 'practice') {
+    const ans = answers.value[seq] || ''
+    if (ans) queuePracticeSync(seq, ans, false)
+    else if (d.empty) queuePracticeSync(seq, '', true)
+  }
   if (allowAuto && d.correct && autoNext.value && current.value.seq === seq) {
     scheduleNext(seq)
   }
+}
+
+// ===== 练习模式逐题落库（失败进本地队列，联网/下次作答时重试）=====
+let pendingSync = {}
+let syncBusy = false
+let syncRetryTimer = null
+function syncStorageKey() { return `aws_quiz_sync_${exam.value.exam_id}` }
+function loadPendingSync() {
+  try { pendingSync = JSON.parse(localStorage.getItem(syncStorageKey()) || '{}') || {} } catch (e) { pendingSync = {} }
+  if (!pendingSync || typeof pendingSync !== 'object') pendingSync = {}
+}
+function savePendingSync() {
+  try {
+    if (Object.keys(pendingSync).length) localStorage.setItem(syncStorageKey(), JSON.stringify(pendingSync))
+    else localStorage.removeItem(syncStorageKey())
+  } catch (e) { /* 存储满/隐私模式忽略 */ }
+}
+function queuePracticeSync(seq, answer, viewedExplain = false) {
+  if (exam.value.mode !== 'practice') return
+  pendingSync[seq] = { answer: answer || '', viewed_explain: !!viewedExplain }
+  savePendingSync()
+  flushPracticeSync()
+}
+async function flushPracticeSync() {
+  if (syncBusy) return
+  syncBusy = true
+  let failed = false
+  try {
+    for (const key of Object.keys(pendingSync)) {
+      const item = pendingSync[key]
+      if (!item) continue
+      try {
+        const r = await apiFetch('/api/exam/answer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            exam_id: exam.value.exam_id, device_id: getDeviceId(),
+            seq: Number(key), answer: item.answer || '',
+            viewed_explain: !!item.viewed_explain,
+          }),
+        })
+        if (r.ok || [400, 403, 404].includes(r.status)) {
+          delete pendingSync[key]
+          savePendingSync()
+        } else { failed = true; break }
+      } catch (e) { failed = true; break }
+    }
+  } finally {
+    syncBusy = false
+    if (Object.keys(pendingSync).length) {
+      if (failed) {
+        if (!syncRetryTimer) {
+          syncRetryTimer = setTimeout(() => { syncRetryTimer = null; flushPracticeSync() }, 3000)
+        }
+      } else {
+        setTimeout(() => { flushPracticeSync() }, 0)
+      }
+    }
+  }
+}
+function clearPendingSync() {
+  pendingSync = {}
+  savePendingSync()
+  if (syncRetryTimer) { clearTimeout(syncRetryTimer); syncRetryTimer = null }
 }
 
 // 判分（即时反馈，不落库）。allowAuto：答对是否允许自动下一题
@@ -398,41 +483,40 @@ async function judgeRemote(seq, answer, allowAuto) {
   }
 }
 
-// 刷新恢复：练习模式下已有作答但未判分的题，自动重新判分回填反馈（本地同步完成，不再逐题请求）
+// 刷新恢复：练习模式下已加载且已作答但未判分的题，本地同步回填反馈（不再逐题请求网络）；
+// 尚未加载的分片在分片到达时由 onChunkApplied() 触发同样的回填
 function rejudgePending() {
   if (exam.value.mode !== 'practice') return
-  const todo = exam.value.questions.filter(q => (answers.value[q.seq] || '').length && !feedback.value[q.seq])
-  if (!todo.length) return
   const patch = {}
-  const remote = []
-  for (const q of todo) {
-    if (typeof q.correct_answer === 'string') patch[q.seq] = localFeedback(q, answers.value[q.seq])
-    else remote.push(q)
+  for (const q of exam.value.questions) {
+    if (q._loaded === false || typeof q.correct_answer !== 'string') continue
+    const ans = answers.value[q.seq] || ''
+    if (ans && !feedback.value[q.seq]) patch[q.seq] = localFeedback(q, ans)
   }
   if (Object.keys(patch).length) feedback.value = { ...feedback.value, ...patch }
-  if (remote.length) rejudgeRemoteMany(remote)
 }
+function onChunkApplied() { rejudgePending() }
 
-async function rejudgeRemoteMany(list) {
-  const out = await Promise.all(list.map(async (q) => {
-    try {
-      const r = await apiFetch('/api/check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_id: dev(), seq: q.seq, answer: answers.value[q.seq] }),
-      })
-      if (!r.ok) return null
-      return [q.seq, await r.json()]
-    } catch (e) { return null }
-  }))
-  const patch = {}
-  for (const it of out) if (it) patch[it[0]] = it[1]
-  if (Object.keys(patch).length) feedback.value = { ...feedback.value, ...patch }
+// ===== 分片加载 =====
+async function loadCurrentChunk() {
+  const token = ++loadToken
+  loadError.value = false
+  if (!exam.value || !exam.value.questions.length) return
+  if (currentReady.value) {
+    ensureQuestion(exam.value, idx.value)
+    return
+  }
+  const ok = await ensureQuestion(exam.value, idx.value)
+  if (token !== loadToken) return
+  if (!ok) loadError.value = true
+  else rejudgePending()
 }
+function retryLoad() { loadCurrentChunk() }
+watch(idx, () => { loadCurrentChunk() }, { immediate: true })
 
 function confirmMulti() {
   const q = current.value
-  if (!q.multi || feedback.value[q.seq] || checking.value) return
+  if (!q.multi || !currentReady.value || feedback.value[q.seq] || checking.value) return
   const ans = answers.value[q.seq] || ''
   if (!ans) return
   cancelPending()
@@ -442,7 +526,7 @@ function confirmMulti() {
 // 「查看解析」：不改答案直接看（按未作答判分，交卷后进错题本）
 function viewExplain() {
   const q = current.value
-  if (!q || !q.seq) return
+  if (!q || !q.seq || !currentReady.value) return
   cancelPending()
   const f = feedback.value[q.seq]
   if (f) {
@@ -669,6 +753,11 @@ function goto(i) {
   idx.value = i
   markViewed()
   sheetOpen.value = false
+  // 触屏设备切题后清除焦点，避免复用节点残留 :hover / :focus 高亮
+  if (window.matchMedia && window.matchMedia('(hover: none)').matches) {
+    const ae = document.activeElement
+    if (ae && typeof ae.blur === 'function') ae.blur()
+  }
   window.scrollTo({ top: 0, behavior: 'auto' })
 }
 function onJump(i) { if (deckAnimating.value) return; goto(i) }
@@ -682,7 +771,7 @@ function onKeydown(e) {
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   const q = current.value
-  if (!q || !q.seq) return
+  if (!q || !q.seq || !currentReady.value) return
   const key = e.key.toLowerCase()
   // 背题模式：无选项作答，仅切题 / 下一题 / 标记
   if (isRecite.value) {
@@ -739,7 +828,7 @@ function askSubmit() {
     if (viewedOnly > 0) parts.push(`${viewedOnly} 题仅查看解析未作答`)
     Modal.confirm({
       title: '确认提交试卷？',
-      content: `${parts.join('；')}。未作答的 ${blank + viewedOnly} 题将按错误计分。`,
+      content: `${parts.join('；')}。未作答的 ${blank + viewedOnly} 题将按错误计分（不计入错题本）。`,
       okText: '提交试卷',
       cancelText: '继续答题',
       onOk: () => doSubmit(),
@@ -749,10 +838,15 @@ function askSubmit() {
   }
 }
 
+let retrySubmitOnOnline = false
 async function doSubmit() {
   if (submitting.value || isRecite.value) return
   submitting.value = true
   try {
+    // 先把离线期间排队的逐题作答补交（失败不阻塞：交卷请求本身会按全量答案对账）
+    if (exam.value.mode === 'practice' && Object.keys(pendingSync).length) {
+      await flushPracticeSync()
+    }
     const payload = exam.value.questions.map(q => ({ seq: q.seq, answer: answers.value[q.seq] || '' }))
     const r = await apiFetch('/api/exam/submit', {
       method: 'POST',
@@ -764,6 +858,8 @@ async function doSubmit() {
       Message.error(typeof e.detail === 'string' ? e.detail : '提交试卷失败，请重试')
       // 试卷已交卷/不存在/非本机：无需停留，直接回首页
       if ([400, 403, 404].includes(r.status)) {
+        retrySubmitOnOnline = false
+        clearPendingSync()
         clearInterval(timerHandle); timerHandle = null
         clearActive()
         emit('exit')
@@ -771,11 +867,15 @@ async function doSubmit() {
       return
     }
     const data = await r.json()
+    retrySubmitOnOnline = false
+    clearPendingSync()
     clearInterval(timerHandle); timerHandle = null
     clearActive()
     emit('done', data)
   } catch (e) {
-    Message.error('网络异常，提交试卷失败，请重试')
+    // 断网/弱网：保留试卷与答案，网络恢复后自动重试提交
+    retrySubmitOnOnline = true
+    Message.error('网络异常，提交试卷失败；已保存进度，联网后将自动重试')
   } finally {
     submitting.value = false
   }
@@ -799,6 +899,8 @@ async function abandonExit() {
     // 作废本次试卷（连带 exam_items），避免未交卷记录出现在历史考试
     await apiFetch(`/api/exams/${exam.value.exam_id}?device_id=${encodeURIComponent(dev())}`, { method: 'DELETE' })
   } catch (e) { /* 网络异常也照常本地退出 */ }
+  retrySubmitOnOnline = false
+  clearPendingSync()
   clearInterval(timerHandle); timerHandle = null
   clearActive()
   emit('exit')
@@ -816,15 +918,44 @@ function persist() {
 }
 watch([answers, idx, feedback, marked, viewed], persist, { deep: true })
 
+let prefetchStopped = false
+let prefetchTimer = null
+let onlineBound = false
+function onOnline() {
+  if (exam.value && exam.value.mode === 'practice' && Object.keys(pendingSync).length) flushPracticeSync()
+  if (retrySubmitOnOnline && !submitting.value && !isRecite.value) {
+    retrySubmitOnOnline = false
+    Message.info('网络已恢复，正在重新提交试卷…')
+    doSubmit()
+  }
+}
+
 onMounted(() => {
   markViewed()
   startTimer()
+  loadPendingSync()
+  // 分片异步到达时回填已作答题目反馈，保证答题卡 ✓/✗ 与统计同步
+  props.exam._onChunk = onChunkApplied
   rejudgePending()
+  if (Object.keys(pendingSync).length) flushPracticeSync()
   persist()
   hintTimer = window.setTimeout(() => { hintVisible.value = false }, 5000)
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('online', onOnline)
+  onlineBound = true
+  // 首屏稳定后，后台空闲分批预取整卷（不阻塞首题；省流量模式跳过）
+  prefetchTimer = setTimeout(() => {
+    const conn = navigator.connection
+    if (prefetchStopped || navigator.onLine === false || (conn && conn.saveData)) return
+    prefetchAll(exam.value, () => prefetchStopped).catch(() => {})
+  }, 1500)
 })
 onUnmounted(() => {
+  prefetchStopped = true
+  clearTimeout(prefetchTimer)
+  if (props.exam && props.exam._onChunk === onChunkApplied) delete props.exam._onChunk
+  clearTimeout(syncRetryTimer)
+  if (onlineBound) window.removeEventListener('online', onOnline)
   clearInterval(timerHandle)
   clearTimeout(hintTimer)
   if (springRaf) { cancelAnimationFrame(springRaf); springRaf = null }

@@ -250,6 +250,7 @@ import ExplainBox from '../components/ExplainBox.vue'
 import { getDeviceId, apiFetch } from '../device.js'
 import { loadActive, clearActive } from '../session.js'
 import { homeRequest } from '../homeSignal.js'
+import { hydrateExam, clearChunkCache } from '../examStore.js'
 
 const router = useRouter()
 const dev = () => getDeviceId()
@@ -386,7 +387,7 @@ async function resumeExam() {
       await Promise.all([loadHistory(), refreshStats()])
       return
     }
-    exam.value = await r.json()
+    exam.value = hydrateExam(await r.json())
     resumeAnswers.value = a.answers || {}
     resumeIdx.value = a.idx || 0
     resumeMarked.value = a.marked || {}
@@ -501,7 +502,8 @@ async function doStart() {
     const data = await r.json()
     // 组卷成功后再清掉旧试卷的本地恢复标记（失败时保留，不丢旧进度）
     clearActive()
-    exam.value = data
+    exam.value = hydrateExam(data)
+    clearChunkCache(data.exam_id)
     resumeAnswers.value = {}
     resumeIdx.value = 0
     resumeMarked.value = {}
@@ -645,7 +647,9 @@ function consumeHandoff() {
   if (!cached) return
   sessionStorage.removeItem('aws_quiz_exam')
   try {
-    exam.value = JSON.parse(cached)
+    const data = JSON.parse(cached)
+    exam.value = hydrateExam(data)
+    clearChunkCache(data.exam_id)
     resumeAnswers.value = {}
     resumeIdx.value = 0
     resumeMarked.value = {}
