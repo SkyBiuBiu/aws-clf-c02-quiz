@@ -166,3 +166,11 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
 - `frontend/src/components/ExamRunner.vue`：上一题/下一题操作条重做——移除「← / →」字符箭头，改为内联 SVG chevron 图标 + 文字按钮；上一题为白色描边、下一题为橙色实心圆角按钮，末题自动变为「提交试卷」（背题模式为「退出背题」），多选题「确认答案」使用同款描边按钮。桌面端沿用同一按钮组件，两栏布局与答题卡不变。
 - `frontend/src/style.css`：新增 `.deck-view / .q-scroll / .swipe-hint / .deck-dots / .deck-dot / .runner-btn` 等样式；≤600px 下题卡高度按视口计算并保留底部页码与自动下一题开关，>600px 下仍为原两栏布局，仅替换按钮外观。
 - 未涉及后端接口、数据库与题库数据。验证：前端 `vite build` 通过；`smoke3.py` 59/59、`smoke4.py` 18/18、`smoke5_recite.py` 29/29；`validate_questions.py` 719 题全部校验通过；500px 视口与桌面 1200px 视口实际页面截图核对。
+
+## 十二、v1.0.17 修复移动端卡片左右滑动不顺畅
+
+- `frontend/src/components/ExamRunner.vue`：`onDeckDown` 不再因按下目标位于 `<button>`（选项）而放弃——选项按钮占据卡片大部分面积，此前在选项上按住根本无法启动手势，是「滑不动/不顺利」的主因。改为先记录起点，只有判定为横向滑动后才 `setPointerCapture`，保证纯点击仍能命中选项。
+- 新增 `suppressDeckClick` 捕获阶段拦截：有效滑动松手后产生的 click 被吞掉，避免滑动时误选到选项；`@pointercancel` 由独立的 `onDeckCancel` 处理（只回弹、不切题），避免浏览器接管纵向滚动时误判。
+- 修正轻扫（flick）判定 bug：原 `vx > 0.35` 为正数判断，向左滑（切下一题）时速度为负导致轻扫永远不触发；改为 `Math.abs(vx) > 0.35`。切题阈值由 60px 降为 45px，并支持快速轻扫（位移 >16px 且速度 >0.35px/ms）；抬起判定向左/向右均生效。
+- 缩短切题动画节奏（滑出 160ms + 滑入 200ms，过渡 .18s），更跟手。
+- 验证：前端 `vite build` 通过；滑动判定逻辑单元测试 5/5 通过（选项上滑动切题、轻点仍可选中、负速度轻扫切题、纯纵向不切题、首题右滑不越界）；浏览器实测确认在选项区域按住滑动可正常切题。未涉及后端接口、数据库与题库数据。

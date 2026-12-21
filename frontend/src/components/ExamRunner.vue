@@ -38,7 +38,8 @@
       <div class="q-col">
         <div class="deck-view" ref="deckView"
              @pointerdown="onDeckDown" @pointermove="onDeckMove"
-             @pointerup="onDeckUp" @pointercancel="onDeckUp">
+             @pointerup="onDeckUp" @pointercancel="onDeckCancel"
+             @click.capture="onDeckClickCapture">
           <section class="panel q-panel" :style="deckStyle">
             <div class="q-scroll">
               <div class="q-head">
@@ -228,6 +229,7 @@ const deckDragging = ref(false)
 const deckAnimating = ref(false)
 const hintVisible = ref(true)
 let deckDrag = null
+let suppressDeckClick = false   // 有效滑动后抑制这一次 click，避免误选选项
 
 let timerHandle = null
 let pendingNext = null
@@ -279,7 +281,7 @@ const deckStyle = computed(() => {
   if (deckDragging.value || deckAnimating.value) {
     return {
       transform: `translateX(${deckShift.value}px)`,
-      transition: deckDragging.value ? 'none' : 'transform .22s cubic-bezier(.22,.61,.36,1)',
+      transition: deckDragging.value ? 'none' : 'transform .18s cubic-bezier(.22,.61,.36,1)',
     }
   }
   return { transform: 'translateX(0)', transition: 'none' }
@@ -450,24 +452,38 @@ function onAutoNextChange(v) {
 }
 
 // ===== 题卡左右滑动（移动端）=====
+// 说明：选项按钮本身占据卡片大部分面积，因此按下时不排除按钮，
+// 先记录起点；只有判定为「横向滑动」后才捕获指针并抑制点击。
+// 纯点击（未滑动）不设置捕获，click 仍正常命中选项按钮。
 function onDeckDown(e) {
   if (deckAnimating.value || exitOpen.value || submitting.value) return
-  // 按钮/链接上的按下不启动拖动，避免影响点选与标记
-  if (e.target.closest('button, a, input, select, textarea')) return
-  deckDrag = { x: e.clientX, y: e.clientY, dx: 0, active: false, id: e.pointerId }
-  if (deckView.value && deckView.value.setPointerCapture) {
-    try { deckView.value.setPointerCapture(e.pointerId) } catch (_) { /* 忽略捕获失败 */ }
+  if (e.button !== undefined && e.button !== 0) return   // 只响应主键/单指
+  deckDrag = {
+    x: e.clientX, y: e.clientY, lastX: e.clientX,
+    dx: 0, active: false, id: e.pointerId, t0: performance.now(), vx: 0,
   }
 }
 function onDeckMove(e) {
   if (!deckDrag || e.pointerId !== deckDrag.id) return
   const dx = e.clientX - deckDrag.x
   const dy = e.clientY - deckDrag.y
+  const now = performance.now()
+  const dt = now - deckDrag.t0
+  // 记录最近一段的水平速度（px/ms），用于轻扫（flick）判定
+  if (dt > 0) {
+    deckDrag.vx = (e.clientX - deckDrag.lastX) / dt
+    deckDrag.lastX = e.clientX
+    deckDrag.t0 = now
+  }
   deckDrag.dx = dx
-  if (!deckDrag.active && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+  if (!deckDrag.active && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy) * 1.1) {
     deckDrag.active = true
     deckDragging.value = true
     hintVisible.value = false
+    // 判定为滑动后再捕获指针，保证后续 move/up 不丢失；纯点击不捕获，避免点击失效
+    if (deckView.value?.setPointerCapture) {
+      try { deckView.value.setPointerCapture(e.pointerId) } catch (_) { /* 忽略捕获失败 */ }
+    }
   }
   if (!deckDrag.active) return
   e.preventDefault()
@@ -478,20 +494,42 @@ function onDeckMove(e) {
 }
 function onDeckUp(e) {
   if (!deckDrag || (e && e.pointerId !== deckDrag.id)) return
-  const dx = deckDrag.dx
-  const active = deckDrag.active
+  const { dx, active, vx } = deckDrag
   deckDrag = null
   if (!active) return
+  // 有效滑动：抑制这一次 click，防止松手时误选到选项
+  suppressDeckClick = true
+  window.setTimeout(() => { suppressDeckClick = false }, 0)
   const dir = dx < 0 ? 1 : -1
   const canGo = dir > 0 ? idx.value < exam.value.total - 1 : idx.value > 0
-  if (Math.abs(dx) > 60 && canGo) swipeTo(dir)
+  // 位移阈值降到 45px；快速轻扫（速度 > 0.35px/ms 且位移 > 16px）也可切题
+  const far = Math.abs(dx) > 45
+  const flick = Math.abs(vx) > 0.35 && Math.abs(dx) > 16
+  if (canGo && (far || flick)) swipeTo(dir)
   else springBack()
+}
+function onDeckCancel(e) {
+  if (!deckDrag || (e && e.pointerId !== deckDrag.id)) return
+  deckDrag = null
+  if (deckDragging.value) {
+    suppressDeckClick = true
+    window.setTimeout(() => { suppressDeckClick = false }, 0)
+    springBack()
+  }
+}
+// 捕获阶段拦截「滑动松手」产生的 click，避免误选选项
+function onDeckClickCapture(e) {
+  if (suppressDeckClick) {
+    e.preventDefault()
+    e.stopPropagation()
+    suppressDeckClick = false
+  }
 }
 function springBack() {
   deckDragging.value = false
   deckAnimating.value = true
   deckShift.value = 0
-  window.setTimeout(() => { deckAnimating.value = false }, 220)
+  window.setTimeout(() => { deckAnimating.value = false }, 180)
 }
 function swipeTo(dir) {
   if (deckAnimating.value) return
@@ -499,14 +537,14 @@ function swipeTo(dir) {
   deckAnimating.value = true
   hintVisible.value = false
   const width = deckView.value?.clientWidth || window.innerWidth
-  // 当前卡滑出，切题后新卡从另一侧滑入
+  // 当前卡滑出，切题后新卡从另一侧滑入（缩短节奏，更跟手）
   deckShift.value = dir > 0 ? -width : width
   window.setTimeout(() => {
     goto(idx.value + dir)
     deckShift.value = dir > 0 ? width : -width
     requestAnimationFrame(() => requestAnimationFrame(() => { deckShift.value = 0 }))
-    window.setTimeout(() => { deckAnimating.value = false; deckShift.value = 0 }, 240)
-  }, 200)
+    window.setTimeout(() => { deckAnimating.value = false; deckShift.value = 0 }, 200)
+  }, 160)
 }
 
 // ===== 导航 =====
