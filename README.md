@@ -247,10 +247,10 @@ python3 tools/loadtest/loadtest.py --url http://127.0.0.1:8000 --scenario mixed 
 ## 基本使用
 
 1. **开始做题**：进入首页「模拟考试」，可选择快捷入口（真实考试 / 顺序刷题 / 快速练手 / 背题模式），或使用自定义组卷按需设置题量、范围、考域、时长、模式与顺序。
-2. **作答与判分**：考试模式交卷后统一出分；练习模式单选点选即判、多选确认判分，答错就地展开解析；不会的题可查看解析（按未作答计）。
+2. **作答与判分**：考试模式交卷后统一出分；练习模式单选点选即判、多选确认判分，答错就地展开解析，作答即逐题保存（离线时本地排队，联网自动补交），不会的题可查看解析（按未作答计，不计入错题本）；整卷与首屏按 20 题分片按需加载，已看分片本地缓存，后台空闲时渐进缓存整卷。
 3. **辅助操作**：用答题卡跳题、标记本题；桌面端可用键盘快捷键，手机上可左右滑动切题；退出时选择交卷 / 放弃 / 继续。
 4. **查看结果**：交卷后查看成绩单（得分、用时、是否通过）与逐题回顾（仅看错题），历史记录在首页可分页查看与管理。
-5. **针对复习**：到「错题本」重练错题或标记已掌握；到「题库」按关键词、状态、考域检索题目；到「答题记录」查看正确率并管理记录。
+5. **针对复习**：到「错题本」重练错题、标记已掌握，或在「已掌握」页签中取消掌握；已掌握或清空后再答错会自动回到错题本。到「题库」按关键词、状态（含已掌握）、考域检索题目；到「答题记录」查看正确率并管理记录。
 6. **背题模式**：想快速过题时选择背题模式，直接阅读正确选项与完整解析，不计分、不落记录。
 
 ## 考域分布
@@ -278,14 +278,17 @@ python3 tools/loadtest/loadtest.py --url http://127.0.0.1:8000 --scenario mixed 
 | GET | `/api/questions/{seq}?device_id` | 题目详情（不含答案） |
 | POST | `/api/submit` | 单题提交判分 `{device_id, seq, answer, mode}` |
 | POST | `/api/check` | 练习模式即时判分（不落库） |
-| POST | `/api/exam/create` | 组卷 `{device_id, count, domain, mode, limit_min, order(random\|seq), only(all\|unanswered\|wrong), seqs?}` |
-| POST | `/api/exam/submit` | 交卷判分 `{exam_id, device_id, answers}` |
-| GET | `/api/exam/{exam_id}/paper?device_id` | 取回未交卷试卷（刷新恢复） |
+| POST | `/api/exam/create` | 组卷 `{device_id, count, domain, mode, limit_min, order(random\|seq), only(all\|unanswered\|wrong), seqs?}`；返回元数据、`seqs` 与首片 20 题 |
+| GET | `/api/exam/{exam_id}/questions?device_id&offset&limit` | 按偏移分片取题（练习/背题含答案解析，考试模式不含），支持离线缓存与相邻预取 |
+| POST | `/api/exam/answer` | 练习模式逐题落库（幂等）`{exam_id, device_id, seq, answer, viewed_explain?}`；查看解析不计错题 |
+| POST | `/api/exam/submit` | 交卷判分 `{exam_id, device_id, answers}`（幂等对账；未作答只计 0 分、不进错题本） |
+| GET | `/api/exam/{exam_id}/paper?device_id` | 取回未交卷试卷（刷新恢复；元数据 + seqs + 首片题目） |
 | GET | `/api/exams?device_id&page&size` | 考试历史（仅已交卷） |
 | GET | `/api/exams/{exam_id}?device_id` | 考试详情（未交卷返回 400） |
 | DELETE | `/api/exams/{exam_id}?device_id` | 删除单次考试（连带其答题记录；也可作废未交卷试卷） |
 | POST | `/api/exams/clear` | 清空考试历史 `{device_id}` |
-| GET | `/api/wrong?device_id&domain&page&size` | 错题本（支持考域筛选） |
+| GET | `/api/wrong?device_id&domain&page&size` | 错题本（最近答错且未掌握；支持考域筛选） |
+| GET | `/api/wrong/mastered?device_id&domain&page&size` | 已掌握列表（可取消掌握重新纳入错题本） |
 | POST | `/api/wrong/clear` | 清空错题本 `{device_id, domain?}`（标记为已掌握，不删记录） |
 | POST | `/api/wrong/restore` | 撤销清空 `{device_id, seqs}` |
 | POST | `/api/wrong/master` | 标记已掌握 |

@@ -19,7 +19,7 @@
         <p v-if="q.multi" class="multi-tip">多选题 · 请选择全部正确选项后点击「确认答案」</p>
 
         <div class="options">
-          <button v-for="opt in q.options" :key="opt.label" type="button"
+          <button v-for="opt in q.options" :key="q.seq + '-' + opt.label" type="button"
                   class="option" :class="optClass(opt.label)"
                   :disabled="submitted || submitting" @click="onOption(opt.label)">
             <span class="opt-letter">{{ opt.label }}</span>
