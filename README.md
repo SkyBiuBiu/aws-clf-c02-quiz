@@ -87,20 +87,29 @@
 
 ## 界面预览
 
-> **截图占位**：当前仓库中暂无可用的界面截图。为避免展示不存在的素材，此处预留以下位置，待补充真实截图后替换。
+以下截图均来自**线上真实页面**，覆盖 PC 与移动端双端；图片存放于 `docs/screenshots/`。
 
-| 界面 | 说明 | 截图 |
-|---|---|---|
-| 模拟考试首页 | 认证信息、考纲权重卡片、快捷入口与自定义组卷 | `docs/screenshots/home.png`（待补充） |
-| 考试/练习做题 | 答题卡、题干选项、倒计时、就地解析 | `docs/screenshots/exam.png`（待补充） |
-| 移动端卡片滑动 | 手机上左右滑动切题、弹簧动画 | `docs/screenshots/mobile.png`（待补充） |
-| 错题本 | 错题列表、考域筛选、重练与掌握 | `docs/screenshots/wrong-book.png`（待补充） |
+### PC 端
 
-补充截图后，可将图片放入 `docs/screenshots/` 目录，并把上表中的占位路径替换为 Markdown 图片引用，例如：
+| 模拟考试首页 | 做题界面 |
+|:---:|:---:|
+| ![模拟考试首页（PC）](docs/screenshots/home-desktop.png) | ![做题界面（PC）](docs/screenshots/exam-desktop.png) |
+| 认证信息、考纲权重卡片、快捷入口与自定义组卷 | 粘性答题卡、题干选项、倒计时、快捷键提示 |
 
-```markdown
-![模拟考试首页](docs/screenshots/home.png)
-```
+| 题库列表 | 错题本 | 答题记录 |
+|:---:|:---:|:---:|
+| ![题库列表（PC）](docs/screenshots/questions-desktop.png) | ![错题本（PC）](docs/screenshots/wrongbook-desktop.png) | ![答题记录（PC）](docs/screenshots/records-desktop.png) |
+
+### 移动端
+
+| 模拟考试首页 | 做题界面（卡片式左右滑动） |
+|:---:|:---:|
+| ![模拟考试首页（移动端）](docs/screenshots/home-mobile.png) | ![做题界面（移动端）](docs/screenshots/exam-mobile.png) |
+| 响应式布局、考纲权重卡片 | 整屏卡片、左右滑动切题、SVG 图标按钮 |
+
+| 题库列表 |
+|:---:|
+| ![题库列表（移动端）](docs/screenshots/questions-mobile.png) |
 
 ## 技术栈
 
