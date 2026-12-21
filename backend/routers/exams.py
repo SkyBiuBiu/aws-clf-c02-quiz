@@ -19,7 +19,8 @@ router = APIRouter()
 
 @router.post("/api/exam/create")
 def exam_create(inp: ExamCreateIn):
-    """创建试卷：范围/考域/顺序/只刷未做/只刷错题，返回题目（不含答案），落 exams/exam_items"""
+    """创建试卷：范围/考域/顺序/只刷未做/只刷错题。
+    背题/练习模式返回题目（含答案与解析，供即时反馈），考试模式不含答案，落 exams/exam_items"""
     mode = inp.mode if inp.mode in ("exam", "practice", "recite") else "exam"
     is_recite = mode == "recite"
     now = _now()
@@ -89,13 +90,14 @@ def exam_create(inp: ExamCreateIn):
         "limit_min": limit_min if limit_min > 0 else None,
         "domain": inp.domain, "order": order, "only": only, "scope": scope,
         "started_at": now, "expires_at": expires_at,
-        "questions": [(_question_with_answer(q) if is_recite else _question_public(q)) for q in picked],
+        "questions": [(_question_with_answer(q) if mode in ("recite", "practice") else _question_public(q)) for q in picked],
     }
 
 
 @router.get("/api/exam/{exam_id}/paper")
 def exam_paper(exam_id: str, device_id: str):
-    """取回未交卷试卷（刷新/关闭页面后恢复答题用）：结构同 create，不含答案"""
+    """取回未交卷试卷（刷新/关闭页面后恢复答题用）：结构同 create；
+    背题/练习模式含答案与解析，考试模式不含答案"""
     with _db() as c:
         exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
         if not exam:
@@ -107,13 +109,13 @@ def exam_paper(exam_id: str, device_id: str):
         rows = c.execute(
             "SELECT seq FROM exam_items WHERE exam_id=? ORDER BY rowid", (exam_id,)).fetchall()
     picked = [QMAP[r["seq"]] for r in rows if r["seq"] in QMAP]
-    is_recite = exam["mode"] == "recite"
+    with_answer = exam["mode"] in ("recite", "practice")
     return {
         "exam_id": exam_id, "mode": exam["mode"], "total": exam["total"],
         "limit_min": exam["limit_min"], "domain": "",
         "scope": exam["scope"],
         "started_at": exam["started_at"], "expires_at": exam["expires_at"],
-        "questions": [(_question_with_answer(q) if is_recite else _question_public(q)) for q in picked],
+        "questions": [(_question_with_answer(q) if with_answer else _question_public(q)) for q in picked],
     }
 
 

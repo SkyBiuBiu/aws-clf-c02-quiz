@@ -32,7 +32,9 @@ def _question_public(q: dict) -> dict:
 
 
 def _question_with_answer(q: dict) -> dict:
-    """背题模式专用：直接附带正确选项字母与解析（exam/practice 不返回，避免泄题）"""
+    """附带正确选项字母与解析：背题模式 / 练习模式使用。
+    练习模式需在作答后即时反馈，随卷下发以便前端本地判分（免去一次网络往返）；
+    考试模式（exam）始终用 _question_public，交卷前绝不返回答案。"""
     out = _question_public(q)
     out["correct_answer"] = _norm(q["answer"])
     out["explain"] = q.get("explain", "")

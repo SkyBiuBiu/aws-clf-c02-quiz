@@ -110,6 +110,24 @@ def test_exam_create_recite_has_answer(client, device):
     assert d["limit_min"] is None  # 背题不限时
 
 
+def test_exam_create_practice_has_answer(client, device):
+    """练习模式随卷下发答案与解析，前端作答后可本地即时判分（无网络往返）"""
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 5, "mode": "practice", "order": "seq"}).json()
+    assert d["mode"] == "practice"
+    for q in d["questions"]:
+        assert "correct_answer" in q and "explain" in q
+        assert q["correct_answer"] and set(q["correct_answer"]) <= set("ABCDE")
+
+
+def test_exam_paper_practice_has_answer_and_exam_not(client, device):
+    p = client.post("/api/exam/create", json={"device_id": device, "count": 3, "mode": "practice"}).json()
+    paper = client.get(f"/api/exam/{p['exam_id']}/paper", params={"device_id": device}).json()
+    assert all("correct_answer" in q and "explain" in q for q in paper["questions"])
+    e = client.post("/api/exam/create", json={"device_id": device, "count": 3, "mode": "exam"}).json()
+    epaper = client.get(f"/api/exam/{e['exam_id']}/paper", params={"device_id": device}).json()
+    assert all("correct_answer" not in q and "explain" not in q for q in epaper["questions"])
+
+
 def test_exam_paper_restore(client, device):
     d = client.post("/api/exam/create", json={"device_id": device, "count": 3, "mode": "exam"}).json()
     eid = d["exam_id"]
