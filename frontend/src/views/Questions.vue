@@ -58,7 +58,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
-import { getDeviceId } from '../device.js'
+import { getDeviceId, apiFetch } from '../device.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -93,7 +93,7 @@ async function load(p) {
       page: p, size, keyword: keyword.value, status: status.value,
       domain: domain.value, device_id: getDeviceId()
     })
-    const r = await fetch('/api/questions?' + params)
+    const r = await apiFetch('/api/questions?' + params)
     if (!r.ok) throw new Error('bad status')
     const data = await r.json()
     items.value = data.items
@@ -118,7 +118,7 @@ onMounted(async () => {
   status.value = str(route.query.status)
   domain.value = str(route.query.domain)
   try {
-    const [mr, dr] = await Promise.all([fetch('/api/meta'), fetch('/api/domains')])
+    const [mr, dr] = await Promise.all([apiFetch('/api/meta'), apiFetch('/api/domains')])
     if (mr.ok) meta.value = await mr.json()
     if (dr.ok) domains.value = await dr.json()
   } catch (e) { /* 统计/考域失败不阻塞列表 */ }

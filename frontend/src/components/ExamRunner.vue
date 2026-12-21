@@ -191,7 +191,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Modal, Message } from '@arco-design/web-vue'
 import AnswerSheet from './AnswerSheet.vue'
 import ExplainBox from './ExplainBox.vue'
-import { getDeviceId } from '../device.js'
+import { getDeviceId, apiFetch } from '../device.js'
 import { saveActive, clearActive } from '../session.js'
 
 const props = defineProps({
@@ -346,7 +346,7 @@ async function judge(seq, answer, allowAuto) {
   if (checking.value) return
   checking.value = seq
   try {
-    const r = await fetch('/api/check', {
+    const r = await apiFetch('/api/check', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, seq, answer }),
@@ -373,7 +373,7 @@ async function rejudgePending() {
   if (!todo.length) return
   const out = await Promise.all(todo.map(async (q) => {
     try {
-      const r = await fetch('/api/check', {
+      const r = await apiFetch('/api/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ device_id: device, seq: q.seq, answer: answers.value[q.seq] }),
@@ -711,7 +711,7 @@ async function doSubmit() {
   submitting.value = true
   try {
     const payload = exam.value.questions.map(q => ({ seq: q.seq, answer: answers.value[q.seq] || '' }))
-    const r = await fetch('/api/exam/submit', {
+    const r = await apiFetch('/api/exam/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ exam_id: exam.value.exam_id, device_id: device, answers: payload }),
@@ -754,7 +754,7 @@ async function abandonExit() {
   cancelPending()
   try {
     // 作废本次试卷（连带 exam_items），避免未交卷记录出现在历史考试
-    await fetch(`/api/exams/${exam.value.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+    await apiFetch(`/api/exams/${exam.value.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
   } catch (e) { /* 网络异常也照常本地退出 */ }
   clearInterval(timerHandle); timerHandle = null
   clearActive()
