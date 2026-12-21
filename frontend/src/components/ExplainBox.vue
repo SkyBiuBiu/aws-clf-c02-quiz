@@ -4,7 +4,8 @@
       <p>{{ text }}</p>
     </div>
     <div v-if="overflow && !expanded && !alwaysOpen" class="explain-fade"></div>
-    <button v-if="overflow && !alwaysOpen" type="button" class="explain-toggle" @click="expanded = !expanded">
+    <button v-if="overflow && !alwaysOpen" type="button" class="explain-toggle"
+            :aria-expanded="expanded" aria-label="展开或收起解析" @click="expanded = !expanded">
       {{ expanded ? '收起解析 ▴' : '展开完整解析 ▾' }}
     </button>
   </div>

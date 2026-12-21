@@ -1,0 +1,15 @@
+{
+  "name": "AWS CLF-C02 备考系统",
+  "short_name": "AWS 刷题",
+  "description": "AWS Certified Cloud Practitioner (CLF-C02) 719 题刷题、模拟考试、错题本与答题记录",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#ec7211",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
