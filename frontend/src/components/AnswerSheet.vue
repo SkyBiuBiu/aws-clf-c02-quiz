@@ -3,12 +3,13 @@
     <div class="sheet-head">
       <b>{{ isRecite ? '背题卡' : '答题卡' }}</b>
       <span class="sheet-stat">{{ isRecite ? '已看' : '已作答' }} {{ isRecite ? viewedCount : answeredCount }} / {{ questions.length }}</span>
-      <button type="button" class="sheet-close" title="关闭答题卡" @click="$emit('close')">✕</button>
+      <button type="button" class="sheet-close" title="关闭答题卡" aria-label="关闭答题卡" @click="$emit('close')">✕</button>
     </div>
 
     <div class="sheet-body">
       <div v-for="(g, gi) in groupList" :key="g.start" class="sheet-group">
-        <button type="button" class="sheet-group-head" @click="toggleGroup(gi)">
+        <button type="button" class="sheet-group-head" :aria-expanded="isOpen(gi)"
+                :aria-label="`第 ${g.start + 1} 到 ${g.end + 1} 题`" @click="toggleGroup(gi)">
           <span class="sg-arrow">{{ isOpen(gi) ? '▾' : '▸' }}</span>
           <span class="sg-range">{{ g.start + 1 }}–{{ g.end + 1 }}</span>
           <span class="sg-meta">
@@ -19,6 +20,8 @@
         <div v-show="isOpen(gi)" class="card-grid">
           <button v-for="(q, i) in g.items" :key="q.seq" type="button"
                   class="card-cell" :class="cellClass(g.start + i)"
+                  :aria-label="`跳转到第 ${g.start + i + 1} 题`"
+                  :aria-current="cellClass(g.start + i).includes('cur') ? 'true' : undefined"
                   @click="$emit('jump', g.start + i)">{{ g.start + i + 1 }}</button>
         </div>
       </div>

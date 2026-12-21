@@ -3,7 +3,8 @@
     <!-- 顶部粘性状态条 -->
     <div class="exam-topbar">
       <div class="exam-topbar-in">
-        <a-button class="sheet-toggle" size="small" @click="sheetOpen = true">
+        <a-button class="sheet-toggle" size="small" @click="sheetOpen = true"
+                  aria-haspopup="dialog" :aria-label="`打开${isRecite ? '背题卡' : '答题卡'}，已${isRecite ? '看' : '作答'} ${progressCount} / ${exam.total}`">
           {{ isRecite ? '背题卡' : '答题卡' }}（{{ progressCount }}/{{ exam.total }}）
         </a-button>
         <a-tag class="mode-tag" :color="modeTagColor">{{ modeTagText }}</a-tag>
@@ -61,9 +62,11 @@
                 {{ isRecite ? '多选题 · 正确选项已高亮标出' : (exam.mode === 'practice' ? '多选题 · 请选择全部正确选项后点击「确认答案」' : '多选题 · 请选择全部正确选项') }}
               </p>
 
-              <div class="options">
+              <div class="options" role="group" :aria-label="current.multi ? '多选题选项' : '单选题选项'">
                 <button v-for="opt in current.options" :key="opt.label" type="button"
                         class="option" :class="optClass(opt.label)"
+                        :aria-pressed="selected.includes(opt.label)"
+                        :aria-label="`选项 ${opt.label}：${opt.text}`"
                         :disabled="locked || isRecite" @click="onOption(opt.label)">
                   <span class="opt-letter">{{ opt.label }}</span>
                   <span class="opt-text">{{ opt.text }}</span>

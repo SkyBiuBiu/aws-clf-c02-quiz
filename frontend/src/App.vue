@@ -1,19 +1,20 @@
 <template>
   <a-config-provider>
     <div class="app">
+      <a class="skip-link" href="#main-content">跳到主要内容</a>
       <header class="topbar">
-        <router-link to="/" class="brand">
-          <span class="logo">☁</span>
+        <router-link to="/" class="brand" aria-label="AWS CLF-C02 备考系统 首页">
+          <span class="logo" aria-hidden="true">☁</span>
           <span>AWS CLF-C02 备考系统</span>
         </router-link>
-        <nav>
+        <nav aria-label="主导航">
           <router-link to="/">模拟考试</router-link>
           <router-link to="/questions" :class="{ 'bank-on': bankActive }">题库</router-link>
           <router-link to="/wrong">错题本</router-link>
           <router-link to="/records">答题记录</router-link>
         </nav>
       </header>
-      <main class="main">
+      <main class="main" id="main-content" tabindex="-1">
         <router-view />
       </main>
       <footer class="footer">
