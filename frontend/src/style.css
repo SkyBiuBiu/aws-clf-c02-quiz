@@ -411,6 +411,35 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .auto-hint.judging { color: var(--muted); }
 .shortcut-hint { margin-left: auto; }
 
+/* 新版操作按钮：SVG 图标 + 文字，主次分明，不再使用字符箭头 */
+.runner-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 40px; padding: 0 18px; border-radius: 9px; border: 1px solid #cfd6df;
+  background: #fff; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700;
+  cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: background .12s, border-color .12s, color .12s, transform .12s;
+}
+.runner-btn svg {
+  width: 17px; height: 17px; stroke: currentColor; stroke-width: 2.4;
+  fill: none; stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.runner-btn:hover:not(:disabled) { border-color: var(--orange); color: var(--orange); background: #fff8f0; }
+.runner-btn:active:not(:disabled) { transform: scale(.98); }
+.runner-btn.next {
+  background: var(--orange); border-color: var(--orange); color: #fff;
+  box-shadow: 0 4px 12px rgba(236,114,17,.22);
+}
+.runner-btn.next:hover:not(:disabled) { background: var(--orange-dark); border-color: var(--orange-dark); color: #fff; }
+.runner-btn.confirm { border-color: var(--orange); color: var(--orange-dark); padding: 0 16px; }
+.runner-btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.runner-btn:disabled:hover { border-color: #cfd6df; color: var(--ink); background: #fff; }
+.runner-btn.next:disabled:hover { border-color: var(--orange); color: #fff; background: var(--orange); }
+
+/* 移动端整屏卡片轨道（仅 ≤600px 生效） */
+.deck-view { position: relative; }
+.deck-view .q-panel { will-change: transform; }
+.swipe-hint, .deck-dots { display: none; }
+
 /* 退出确认三选一弹层 */
 .exit-mask {
   position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center;
@@ -577,9 +606,49 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
   .option { padding: 10px 12px; gap: 10px; }
   .q-panel .opt-text { font-size: 14.5px; }
   .opt-letter { width: 24px; height: 24px; font-size: 12px; border-radius: 7px; }
-  .runner-bar { gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
-  .runner-bar .arco-btn { padding: 0 10px; font-size: 13px; }
-  .auto-next-row { font-size: 12px; }
+
+  /* 答题页：整屏卡片 + 左右滑动切题 */
+  .main:has(.exam-shell) { padding-bottom: 8px; }
+  .deck-view {
+    display: flex; flex-direction: column;
+    height: calc(100dvh - 172px); min-height: 340px;
+    padding: 8px 0 0; overflow: hidden; touch-action: pan-y;
+  }
+  .deck-view .q-panel {
+    flex: 1; min-height: 0; margin: 0; padding: 14px;
+    display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 14px; box-shadow: 0 6px 20px rgba(22,29,39,.06);
+  }
+  .q-scroll {
+    flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding-right: 2px;
+  }
+  .q-scroll .q-head { margin-bottom: 10px; }
+  .runner-bar {
+    position: static; flex: none; gap: 8px;
+    margin: 10px -14px 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid var(--line);
+  }
+  .runner-btn { flex: 1 1 0; height: 46px; padding: 0 10px; font-size: 14px; border-radius: 11px; }
+  .runner-btn.confirm { flex: 0 0 auto; height: 46px; padding: 0 12px; font-size: 13px; }
+  .runner-btn svg { width: 16px; height: 16px; }
+  .swipe-hint {
+    display: inline-flex; align-items: center; gap: 8px;
+    position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%);
+    z-index: 8; padding: 6px 12px; border-radius: 20px;
+    background: rgba(22,29,39,.86); color: #fff; font-size: 11px; white-space: nowrap;
+    pointer-events: none; transition: opacity .4s;
+  }
+  .swipe-hint svg { width: 14px; height: 14px; stroke: #fff; stroke-width: 2.4; }
+  .swipe-hint.hide { opacity: 0; }
+  .deck-dots { display: flex; align-items: center; justify-content: center; gap: 5px; height: 22px; flex: none; }
+  .deck-dot {
+    width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%;
+    background: #cfd6df; cursor: pointer; transition: width .2s, background .2s;
+  }
+  .deck-dot.on { width: 16px; border-radius: 4px; background: var(--orange); }
+  .dot-gap { color: var(--muted); font-size: 11px; }
+  .auto-next-row { font-size: 12px; margin: 2px 2px 0; }
   .auto-next-row .hint { display: none; }
   .inline-feedback { padding: 10px 12px; }
   .explain-inner p { font-size: 13px; }

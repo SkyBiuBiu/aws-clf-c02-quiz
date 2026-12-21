@@ -34,86 +34,115 @@
                      @close="sheetOpen = false" />
       </aside>
 
-      <!-- 右侧题面 -->
+      <!-- 右侧题面：移动端整屏卡片，左右滑动切题 -->
       <div class="q-col">
-        <section class="panel q-panel">
-          <div class="q-head">
-            <span class="q-no big">#{{ current.seq }}</span>
-            <span v-if="current.orig !== current.seq" class="orig">原题号 {{ current.orig }}</span>
-            <a-tag :color="current.multi ? 'orangered' : 'gray'" size="small">
-              {{ current.multi ? '多选题' : '单选题' }}
-            </a-tag>
-            <a-tag color="arcoblue" size="small">{{ current.domain }}</a-tag>
-            <span class="q-head-spacer"></span>
-            <a-button size="small" :type="isMarked ? 'primary' : 'secondary'" @click="toggleMark">
-              {{ isMarked ? '★ 已标记本题' : '☆ 标记本题' }}
-            </a-button>
-            <a-button v-if="showExplainBtn" type="text" size="small" @click="viewExplain">查看解析</a-button>
-          </div>
+        <div class="deck-view" ref="deckView"
+             @pointerdown="onDeckDown" @pointermove="onDeckMove"
+             @pointerup="onDeckUp" @pointercancel="onDeckUp">
+          <section class="panel q-panel" :style="deckStyle">
+            <div class="q-scroll">
+              <div class="q-head">
+                <span class="q-no big">#{{ current.seq }}</span>
+                <span v-if="current.orig !== current.seq" class="orig">原题号 {{ current.orig }}</span>
+                <a-tag :color="current.multi ? 'orangered' : 'gray'" size="small">
+                  {{ current.multi ? '多选题' : '单选题' }}
+                </a-tag>
+                <a-tag color="arcoblue" size="small">{{ current.domain }}</a-tag>
+                <span class="q-head-spacer"></span>
+                <a-button size="small" :type="isMarked ? 'primary' : 'secondary'" @click="toggleMark">
+                  {{ isMarked ? '★ 已标记本题' : '☆ 标记本题' }}
+                </a-button>
+                <a-button v-if="showExplainBtn" type="text" size="small" @click="viewExplain">查看解析</a-button>
+              </div>
 
-          <p class="stem">{{ current.stem }}</p>
-          <p v-if="current.multi" class="multi-tip">
-            {{ isRecite ? '多选题 · 正确选项已高亮标出' : (exam.mode === 'practice' ? '多选题 · 请选择全部正确选项后点击「确认答案」' : '多选题 · 请选择全部正确选项') }}
-          </p>
+              <p class="stem">{{ current.stem }}</p>
+              <p v-if="current.multi" class="multi-tip">
+                {{ isRecite ? '多选题 · 正确选项已高亮标出' : (exam.mode === 'practice' ? '多选题 · 请选择全部正确选项后点击「确认答案」' : '多选题 · 请选择全部正确选项') }}
+              </p>
 
-          <div class="options">
-            <button v-for="opt in current.options" :key="opt.label" type="button"
-                    class="option" :class="optClass(opt.label)"
-                    :disabled="locked || isRecite" @click="onOption(opt.label)">
-              <span class="opt-letter">{{ opt.label }}</span>
-              <span class="opt-text">{{ opt.text }}</span>
-              <span v-if="optMark(opt.label)" class="opt-mark">{{ optMark(opt.label) }}</span>
-            </button>
-          </div>
+              <div class="options">
+                <button v-for="opt in current.options" :key="opt.label" type="button"
+                        class="option" :class="optClass(opt.label)"
+                        :disabled="locked || isRecite" @click="onOption(opt.label)">
+                  <span class="opt-letter">{{ opt.label }}</span>
+                  <span class="opt-text">{{ opt.text }}</span>
+                  <span v-if="optMark(opt.label)" class="opt-mark">{{ optMark(opt.label) }}</span>
+                </button>
+              </div>
 
-          <!-- 背题模式：直接展示正确选项与完整解析 -->
-          <div v-if="isRecite" class="inline-feedback right recite-feedback">
-            <div class="fb-head">
-              <b class="ok">✓ 正确答案</b>
-              <span class="ans-chip">正确选项 <b class="answer">{{ fmtAns(current.correct_answer) }}</b></span>
-              <span class="ans-chip">本题为{{ current.multi ? '多选题（需全部选对）' : '单选题' }}</span>
+              <!-- 背题模式：直接展示正确选项与完整解析 -->
+              <div v-if="isRecite" class="inline-feedback right recite-feedback">
+                <div class="fb-head">
+                  <b class="ok">✓ 正确答案</b>
+                  <span class="ans-chip">正确选项 <b class="answer">{{ fmtAns(current.correct_answer) }}</b></span>
+                  <span class="ans-chip">本题为{{ current.multi ? '多选题（需全部选对）' : '单选题' }}</span>
+                </div>
+                <ExplainBox :text="current.explain || '原始资料未提供解析'" tone="ok" always-open />
+              </div>
+
+              <!-- 练习模式：即时反馈 -->
+              <div v-if="fb" class="inline-feedback" :class="fb.correct ? 'right' : 'wrong'">
+                <div class="fb-head">
+                  <b :class="fb.correct ? 'ok' : 'bad'">{{ fbTitle }}</b>
+                  <span class="ans-chip">正确答案 <b class="answer">{{ fmtAns(fb.correct_answer) }}</b></span>
+                  <span v-if="fb.user_answer" class="ans-chip">作答答案
+                    <b :class="fb.correct ? 'ok' : 'bad'">{{ fmtAns(fb.user_answer) }}</b>
+                  </span>
+                </div>
+                <ExplainBox v-if="showExplain" :text="fb.explain || '原始资料未提供解析'"
+                            :tone="fb.correct ? 'ok' : 'bad'" />
+              </div>
             </div>
-            <ExplainBox :text="current.explain || '原始资料未提供解析'" tone="ok" always-open />
-          </div>
 
-          <!-- 练习模式：即时反馈 -->
-          <div v-if="fb" class="inline-feedback" :class="fb.correct ? 'right' : 'wrong'">
-            <div class="fb-head">
-              <b :class="fb.correct ? 'ok' : 'bad'">{{ fbTitle }}</b>
-              <span class="ans-chip">正确答案 <b class="answer">{{ fmtAns(fb.correct_answer) }}</b></span>
-              <span v-if="fb.user_answer" class="ans-chip">作答答案
-                <b :class="fb.correct ? 'ok' : 'bad'">{{ fmtAns(fb.user_answer) }}</b>
+            <div class="runner-bar">
+              <button type="button" class="runner-btn prev" :disabled="idx === 0 || deckAnimating" @click="prevQ">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span>上一题</span>
+              </button>
+              <span class="runner-mid">
+                <template v-if="isRecite">
+                  <span class="auto-hint">正确选项与解析已直接展示</span>
+                </template>
+                <template v-else>
+                  <button v-if="needConfirm" type="button" class="runner-btn confirm"
+                          :disabled="!selected.length || !!checking" @click="confirmMulti">确认答案</button>
+                  <span v-else-if="checking" class="auto-hint judging">评分中…</span>
+                  <span v-else-if="autoPending === current.seq" class="auto-hint">回答正确，即将进入下一题…</span>
+                  <span v-else-if="finishing" class="auto-hint">全部题目已作答，可提交试卷查看成绩</span>
+                </template>
               </span>
-            </div>
-            <ExplainBox v-if="showExplain" :text="fb.explain || '原始资料未提供解析'"
-                        :tone="fb.correct ? 'ok' : 'bad'" />
-          </div>
-
-          <div class="runner-bar">
-            <a-button :disabled="idx === 0" @click="prevQ">← 上一题</a-button>
-            <span class="runner-mid">
               <template v-if="isRecite">
-                <span class="auto-hint">正确选项与解析已直接展示</span>
+                <button v-if="idx < exam.total - 1" type="button" class="runner-btn next" :disabled="deckAnimating" @click="nextQ">
+                  <span>下一题</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                </button>
+                <button v-else type="button" class="runner-btn next" @click="exitExam">
+                  <span>退出背题</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                </button>
               </template>
               <template v-else>
-                <a-button v-if="needConfirm" type="primary" :disabled="!selected.length || checking" :loading="checking" @click="confirmMulti">
-                  确认答案
-                </a-button>
-                <span v-else-if="checking" class="auto-hint judging">评分中…</span>
-                <span v-else-if="autoPending === current.seq" class="auto-hint">回答正确，即将进入下一题…</span>
-                <span v-else-if="finishing" class="auto-hint">全部题目已作答，可提交试卷查看成绩</span>
+                <button v-if="idx < exam.total - 1" type="button" class="runner-btn next" :disabled="deckAnimating" @click="nextQ">
+                  <span>下一题</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                </button>
+                <button v-else type="button" class="runner-btn next" :disabled="submitting" @click="askSubmit">
+                  <span>{{ submitting ? '提交中…' : '提交试卷' }}</span>
+                  <svg v-if="!submitting" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                </button>
               </template>
-            </span>
-            <template v-if="isRecite">
-              <a-button v-if="idx < exam.total - 1" type="primary" @click="nextQ">下一题 →</a-button>
-              <a-button v-else type="primary" @click="exitExam">退出背题</a-button>
-            </template>
-            <template v-else>
-              <a-button v-if="idx < exam.total - 1" type="outline" @click="nextQ">下一题 →</a-button>
-              <a-button v-else type="primary" :loading="submitting" @click="askSubmit">提交试卷</a-button>
-            </template>
+            </div>
+          </section>
+
+          <div class="swipe-hint" :class="{ hide: !hintVisible }">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            <span>左右滑动切换题目</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
           </div>
-        </section>
+        </div>
+
+        <div class="deck-dots">
+          <span v-if="dotStart > 0" class="dot-gap">…</span>
+          <button v-for="i in dotIndexes" :key="i" type="button" class="deck-dot"
+                  :class="{ on: i === idx }" :aria-label="`第 ${i + 1} 题`" @click="onJump(i)"></button>
+          <span v-if="dotEnd < exam.total - 1" class="dot-gap">…</span>
+        </div>
 
         <div class="auto-next-row">
           <template v-if="isRecite">
@@ -192,8 +221,17 @@ const autoPending = ref(0)
 const checking = ref(0)         // 正在判分的题 seq（0=无）
 const autoNext = ref(localStorage.getItem('aws_quiz_auto_next') !== '0')
 
+// 移动端整屏卡片滑动：只渲染当前题，拖动时做位移，松手后切题
+const deckView = ref(null)
+const deckShift = ref(0)
+const deckDragging = ref(false)
+const deckAnimating = ref(false)
+const hintVisible = ref(true)
+let deckDrag = null
+
 let timerHandle = null
 let pendingNext = null
+let hintTimer = null
 
 const current = computed(() => exam.value.questions[idx.value] || {})
 const isRecite = computed(() => exam.value.mode === 'recite')
@@ -234,6 +272,26 @@ const timerText = computed(() => {
   if (remainSec.value === null) return '不限时'
   const m = Math.floor(remainSec.value / 60), s = remainSec.value % 60
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+})
+
+// 题卡滑动位移：拖动跟手，松手/切题时走过渡动画
+const deckStyle = computed(() => {
+  if (deckDragging.value || deckAnimating.value) {
+    return {
+      transform: `translateX(${deckShift.value}px)`,
+      transition: deckDragging.value ? 'none' : 'transform .22s cubic-bezier(.22,.61,.36,1)',
+    }
+  }
+  return { transform: 'translateX(0)', transition: 'none' }
+})
+// 页码指示：始终只渲染当前题附近最多 7 个点，719 题也不会产生大量节点
+const dotSpan = computed(() => Math.min(7, exam.value.total || 0))
+const dotStart = computed(() => Math.max(0, Math.min(idx.value - 3, exam.value.total - dotSpan.value)))
+const dotEnd = computed(() => Math.min(exam.value.total - 1, dotStart.value + dotSpan.value - 1))
+const dotIndexes = computed(() => {
+  const out = []
+  for (let i = dotStart.value; i <= dotEnd.value; i++) out.push(i)
+  return out
 })
 
 function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
@@ -391,6 +449,66 @@ function onAutoNextChange(v) {
   if (!v) cancelPending()
 }
 
+// ===== 题卡左右滑动（移动端）=====
+function onDeckDown(e) {
+  if (deckAnimating.value || exitOpen.value || submitting.value) return
+  // 按钮/链接上的按下不启动拖动，避免影响点选与标记
+  if (e.target.closest('button, a, input, select, textarea')) return
+  deckDrag = { x: e.clientX, y: e.clientY, dx: 0, active: false, id: e.pointerId }
+  if (deckView.value && deckView.value.setPointerCapture) {
+    try { deckView.value.setPointerCapture(e.pointerId) } catch (_) { /* 忽略捕获失败 */ }
+  }
+}
+function onDeckMove(e) {
+  if (!deckDrag || e.pointerId !== deckDrag.id) return
+  const dx = e.clientX - deckDrag.x
+  const dy = e.clientY - deckDrag.y
+  deckDrag.dx = dx
+  if (!deckDrag.active && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    deckDrag.active = true
+    deckDragging.value = true
+    hintVisible.value = false
+  }
+  if (!deckDrag.active) return
+  e.preventDefault()
+  let d = dx
+  // 首题右滑 / 末题左滑：阻尼回弹
+  if ((idx.value === 0 && d > 0) || (idx.value === exam.value.total - 1 && d < 0)) d *= 0.35
+  deckShift.value = d
+}
+function onDeckUp(e) {
+  if (!deckDrag || (e && e.pointerId !== deckDrag.id)) return
+  const dx = deckDrag.dx
+  const active = deckDrag.active
+  deckDrag = null
+  if (!active) return
+  const dir = dx < 0 ? 1 : -1
+  const canGo = dir > 0 ? idx.value < exam.value.total - 1 : idx.value > 0
+  if (Math.abs(dx) > 60 && canGo) swipeTo(dir)
+  else springBack()
+}
+function springBack() {
+  deckDragging.value = false
+  deckAnimating.value = true
+  deckShift.value = 0
+  window.setTimeout(() => { deckAnimating.value = false }, 220)
+}
+function swipeTo(dir) {
+  if (deckAnimating.value) return
+  deckDragging.value = false
+  deckAnimating.value = true
+  hintVisible.value = false
+  const width = deckView.value?.clientWidth || window.innerWidth
+  // 当前卡滑出，切题后新卡从另一侧滑入
+  deckShift.value = dir > 0 ? -width : width
+  window.setTimeout(() => {
+    goto(idx.value + dir)
+    deckShift.value = dir > 0 ? width : -width
+    requestAnimationFrame(() => requestAnimationFrame(() => { deckShift.value = 0 }))
+    window.setTimeout(() => { deckAnimating.value = false; deckShift.value = 0 }, 240)
+  }, 200)
+}
+
 // ===== 导航 =====
 function markViewed() {
   if (!isRecite.value) return
@@ -405,13 +523,13 @@ function goto(i) {
   sheetOpen.value = false
   window.scrollTo({ top: 0, behavior: 'auto' })
 }
-function onJump(i) { goto(i) }
+function onJump(i) { if (deckAnimating.value) return; goto(i) }
 function prevQ() { if (idx.value > 0) goto(idx.value - 1) }
 function nextQ() { if (idx.value < exam.value.total - 1) goto(idx.value + 1) }
 
 // ===== 键盘快捷键：A–E / 1–5 选择、← → 切题、Enter 下一题/确认、M 标记 =====
 function onKeydown(e) {
-  if (exitOpen.value || submitting.value) return
+  if (exitOpen.value || submitting.value || deckAnimating.value) return
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
   if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -555,10 +673,12 @@ onMounted(() => {
   startTimer()
   rejudgePending()
   persist()
+  hintTimer = window.setTimeout(() => { hintVisible.value = false }, 5000)
   window.addEventListener('keydown', onKeydown)
 })
 onUnmounted(() => {
   clearInterval(timerHandle)
+  clearTimeout(hintTimer)
   cancelPending()
   window.removeEventListener('keydown', onKeydown)
 })

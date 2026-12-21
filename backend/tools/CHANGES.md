@@ -159,3 +159,10 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
   - `ExplainBox.vue`：新增 `always-open` 属性，背题模式解析不做 210px 折叠。
   - `style.css`：快捷卡 4 列（≤1023px 2×2、≤768px 1 列）与背题反馈框样式。
 - **验证**：`smoke5_recite.py` 29/29 通过（答案解析一致、强制不限时、paper 恢复、禁止交卷、零 records/零 stats/零历史、删除会话、exam/practice 不泄题）；`smoke3.py` 59/59、`smoke4.py` 18/18；`validate_questions.py --orig` 通过。
+
+## 十一、v1.0.16 做题界面改版（移动端卡片滑动 + 新按钮）
+
+- `frontend/src/components/ExamRunner.vue`：题面区改为整屏卡片轨道，移动端支持手指左右拖动切题——拖动跟手、松手按 60px 阈值切题、首末题阻尼回弹、滑出/滑入过渡动画；卡片内题干与选项区域独立滚动，操作条固定在卡片底部。新增首次出现的「左右滑动切换题目」提示（首次滑动或 5 秒后消失）、当前题附近最多 7 个页码圆点（719 题不会生成大量节点）。键盘 ← → 与答题卡跳转继续可用，滑动动画期间锁定重复切题。
+- `frontend/src/components/ExamRunner.vue`：上一题/下一题操作条重做——移除「← / →」字符箭头，改为内联 SVG chevron 图标 + 文字按钮；上一题为白色描边、下一题为橙色实心圆角按钮，末题自动变为「提交试卷」（背题模式为「退出背题」），多选题「确认答案」使用同款描边按钮。桌面端沿用同一按钮组件，两栏布局与答题卡不变。
+- `frontend/src/style.css`：新增 `.deck-view / .q-scroll / .swipe-hint / .deck-dots / .deck-dot / .runner-btn` 等样式；≤600px 下题卡高度按视口计算并保留底部页码与自动下一题开关，>600px 下仍为原两栏布局，仅替换按钮外观。
+- 未涉及后端接口、数据库与题库数据。验证：前端 `vite build` 通过；`smoke3.py` 59/59、`smoke4.py` 18/18、`smoke5_recite.py` 29/29；`validate_questions.py` 719 题全部校验通过；500px 视口与桌面 1200px 视口实际页面截图核对。
