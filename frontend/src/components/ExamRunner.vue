@@ -39,8 +39,6 @@
         <div class="deck-view" ref="deckView"
              @touchstart="onDeckTouchStart" @touchmove="onDeckTouchMove"
              @touchend="onDeckTouchEnd" @touchcancel="onDeckTouchCancel"
-             @pointerdown="onDeckDown" @pointermove="onDeckMove"
-             @pointerup="onDeckUp" @pointercancel="onDeckCancel"
              @click.capture="onDeckClickCapture">
           <section class="panel q-panel" :style="deckStyle">
             <div class="q-scroll">
@@ -232,6 +230,7 @@ const deckAnimating = ref(false)
 const hintVisible = ref(true)
 let deckDrag = null
 let suppressDeckClick = false   // 有效滑动后抑制这一次 click，避免误选选项
+let springRaf = null            // 弹簧动画 rAF 句柄，卸载时清理
 
 let timerHandle = null
 let pendingNext = null
@@ -278,16 +277,12 @@ const timerText = computed(() => {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 })
 
-// 题卡滑动位移：拖动跟手，松手/切题时走过渡动画
-const deckStyle = computed(() => {
-  if (deckDragging.value || deckAnimating.value) {
-    return {
-      transform: `translateX(${deckShift.value}px)`,
-      transition: deckDragging.value ? 'none' : 'transform .18s cubic-bezier(.22,.61,.36,1)',
-    }
-  }
-  return { transform: 'translateX(0)', transition: 'none' }
-})
+// 题卡位移：拖动跟手 + 松手后走弹簧物理，全程由 JS 逐帧驱动 deckShift，
+// 因此 transition 恒为 none（若叠加 CSS transition 会产生迟滞、不跟手）。
+const deckStyle = computed(() => ({
+  transform: `translateX(${deckShift.value}px)`,
+  transition: 'none',
+}))
 // 页码指示：始终只渲染当前题附近最多 7 个点，719 题也不会产生大量节点
 const dotSpan = computed(() => Math.min(7, exam.value.total || 0))
 const dotStart = computed(() => Math.max(0, Math.min(idx.value - 3, exam.value.total - dotSpan.value)))
@@ -453,10 +448,10 @@ function onAutoNextChange(v) {
   if (!v) cancelPending()
 }
 
-// ===== 题卡左右滑动 =====
-// 移动端用 Touch Events（touchmove 内主动 preventDefault 抢占手势，避免被浏览器滚动取消）；
-// 桌面端用 Pointer Events 且仅处理鼠标（pointerType==='mouse'），避免 touch 与 pointer 重复触发。
-// 两套入口共用同一套「起点→判定→位移→抬手」状态机。
+// ===== 题卡左右滑动（仅移动端）=====
+// 仅移动端用 Touch Events（touchmove 内主动 preventDefault 抢占手势，避免被浏览器滚动取消）；
+// PC 端不提供滑动切题，改用上一题/下一题按钮与答题卡跳转（见需求：PC 不做滑动）。
+// 共用「起点→判定→位移→抬手」状态机，松手后交给弹簧动画。
 function dragStart(x, y) {
   if (deckAnimating.value || exitOpen.value || submitting.value) return false
   deckDrag = { x, y, lastX: x, dx: 0, active: false, t0: performance.now(), vx: 0 }
@@ -499,8 +494,8 @@ function dragEnd() {
   const canGo = dir > 0 ? idx.value < exam.value.total - 1 : idx.value > 0
   const far = Math.abs(dx) > 45
   const flick = Math.abs(vx) > 0.35 && Math.abs(dx) > 16
-  if (canGo && (far || flick)) swipeTo(dir)
-  else springBack()
+  if (canGo && (far || flick)) swipeTo(dir, vx)
+  else springBack(vx)
 }
 function dragCancel() {
   if (!deckDrag) return
@@ -528,26 +523,6 @@ function onDeckTouchMove(e) {
 function onDeckTouchEnd() { dragEnd() }
 function onDeckTouchCancel() { dragCancel() }
 
-// ---- 桌面端：Pointer Events（仅鼠标）----
-function onDeckDown(e) {
-  if (e.pointerType && e.pointerType !== 'mouse') return
-  if (e.button !== undefined && e.button !== 0) return
-  if (dragStart(e.clientX, e.clientY) && deckView.value?.setPointerCapture) {
-    try { deckView.value.setPointerCapture(e.pointerId) } catch (_) { /* 忽略捕获失败 */ }
-  }
-}
-function onDeckMove(e) {
-  if (e.pointerType && e.pointerType !== 'mouse') return
-  if (dragMove(e.clientX, e.clientY) && e.cancelable) e.preventDefault()
-}
-function onDeckUp(e) {
-  if (e.pointerType && e.pointerType !== 'mouse') return
-  dragEnd()
-}
-function onDeckCancel(e) {
-  if (e.pointerType && e.pointerType !== 'mouse') return
-  dragCancel()
-}
 // 捕获阶段拦截「滑动松手」产生的 click，避免误选选项
 function onDeckClickCapture(e) {
   if (suppressDeckClick) {
@@ -556,26 +531,87 @@ function onDeckClickCapture(e) {
     suppressDeckClick = false
   }
 }
-function springBack() {
+// ===== 弹簧物理动画 =====
+// 用带速度继承的弹簧替代固定时长两段式：松手快则甩得快、慢则缓缓归位，收尾自然。
+// 半隐式欧拉积分：a = -k*(x-target) - c*v（步长归一化到 60fps，高刷屏一致）。
+// 滑出（甩出屏幕）要轻快 → 低刚度；滑入/回弹要收尾有轻微弹性 → 高刚度略欠阻尼。
+const SPRING_OUT = { stiffness: 0.04, damping: 0.25, mass: 1 }
+const SPRING_IN = { stiffness: 0.2, damping: 0.6, mass: 1 }
+
+function runSpring(target, initialV, onDone, sp = SPRING_IN) {
+  if (springRaf) cancelAnimationFrame(springRaf)
+  let x = deckShift.value
+  let v = initialV || 0
+  let last = performance.now()
+  const tick = (now) => {
+    let dt = (now - last) / 16.667            // 归一化到 60fps 单位，避免高刷屏速度差异
+    last = now
+    if (dt > 2.5) dt = 2.5                    // 切后台回来时钳制，防止积分爆炸
+    const a = (-sp.stiffness * (x - target) - sp.damping * v) / sp.mass
+    v += a * dt
+    x += v * dt
+    deckShift.value = x
+    const settled = Math.abs(x - target) < 0.5 && Math.abs(v) < 0.05
+    if (settled) {
+      deckShift.value = target
+      springRaf = null
+      if (onDone) onDone()
+      return
+    }
+    springRaf = requestAnimationFrame(tick)
+  }
+  springRaf = requestAnimationFrame(tick)
+}
+
+function springBack(vx = 0) {
   deckDragging.value = false
   deckAnimating.value = true
-  deckShift.value = 0
-  window.setTimeout(() => { deckAnimating.value = false }, 180)
+  // 未达切题阈值：带抬手速度的弹性回弹（快扫回弹更利落，慢拖更柔和）
+  // vx 为 px/ms，换算为 px/帧（×16.667）后注入弹簧，并衰减到 35% 避免回弹过猛
+  runSpring(0, vx * 16.667 * 0.35, () => { deckAnimating.value = false })
 }
-function swipeTo(dir) {
+
+function swipeTo(dir, vx = 0) {
   if (deckAnimating.value) return
   deckDragging.value = false
   deckAnimating.value = true
   hintVisible.value = false
   const width = deckView.value?.clientWidth || window.innerWidth
-  // 当前卡滑出，切题后新卡从另一侧滑入（缩短节奏，更跟手）
-  deckShift.value = dir > 0 ? -width : width
-  window.setTimeout(() => {
+  const outTarget = dir > 0 ? -width * 1.1 : width * 1.1
+
+  // 第一段：旧卡带抬手速度顺滑滑出，直到完全移出屏幕（±width）才切题，
+  // 避免旧内容还在屏幕内就被替换造成闪变。
+  const runIn = (startX, v0) => {
+    deckShift.value = startX
+    runSpring(0, v0, () => {
+      deckAnimating.value = false
+      deckShift.value = 0
+    })
+  }
+  const outOk = () => {
     goto(idx.value + dir)
-    deckShift.value = dir > 0 ? width : -width
-    requestAnimationFrame(() => requestAnimationFrame(() => { deckShift.value = 0 }))
-    window.setTimeout(() => { deckAnimating.value = false; deckShift.value = 0 }, 200)
-  }, 160)
+    // 新卡放到另一侧屏外，再以轻微初速滑入归位
+    runIn(dir > 0 ? width : -width, dir > 0 ? -1.2 : 1.2)
+  }
+
+  if (springRaf) cancelAnimationFrame(springRaf)
+  let x = deckShift.value
+  let v = vx * 16.667                          // px/ms → px/帧，继承抬手速度
+  let last = performance.now()
+  const tickOut = (now) => {
+    let dt = (now - last) / 16.667
+    last = now
+    if (dt > 2.5) dt = 2.5
+    const a = (-SPRING_OUT.stiffness * (x - outTarget) - SPRING_OUT.damping * v) / SPRING_OUT.mass
+    v += a * dt
+    x += v * dt
+    deckShift.value = x
+    // 完全移出屏幕（越过整屏宽度）才切题
+    const crossed = dir > 0 ? x <= -width : x >= width
+    if (crossed) { springRaf = null; outOk(); return }
+    springRaf = requestAnimationFrame(tickOut)
+  }
+  springRaf = requestAnimationFrame(tickOut)
 }
 
 // ===== 导航 =====
@@ -748,6 +784,7 @@ onMounted(() => {
 onUnmounted(() => {
   clearInterval(timerHandle)
   clearTimeout(hintTimer)
+  if (springRaf) { cancelAnimationFrame(springRaf); springRaf = null }
   cancelPending()
   window.removeEventListener('keydown', onKeydown)
 })

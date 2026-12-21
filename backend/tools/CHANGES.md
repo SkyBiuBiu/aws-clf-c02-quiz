@@ -181,3 +181,15 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
 - `frontend/src/components/ExamRunner.vue`：移动端改用 Touch Events（`touchstart/touchmove/touchend/touchcancel`），在 `touchmove` 判定为横向滑动后主动 `e.preventDefault()` 抢占手势，保证切题不被浏览器滚动取消；Pointer Events 仅保留给桌面鼠标（`pointerType === 'mouse'`），避免 touch 与 pointer 双入口重复触发。
 - 将原滑动逻辑抽为共用状态机（`dragStart/dragMove/dragEnd/dragCancel`），Touch 与 Pointer 两套入口共用，判定阈值与动画节奏不变（45px / 轻扫 0.35px·ms / .18s）。仅改动移动端手势接入方式，桌面端行为与 PC 布局不变。
 - 验证：前端 `vite build` 通过；浏览器合成 TouchEvent 驱动状态机 7/7 通过（选项上滑动切题、滑动不误选、轻点仍可选中、负速度轻扫切题、纵向不切题且不抢占 preventDefault、首题右滑不越界）。未涉及后端接口、数据库与题库数据。
+
+## 十四、v1.0.19 切题动画改为弹簧物理 + 移除 PC 端滑动切题
+
+- **切题动画（`ExamRunner.vue`）**：废弃原「滑出 160ms → setTimeout 切题 → 滑入 200ms」固定时长两段式动画，改为带速度继承的弹簧物理动画：
+  - 半隐式欧拉积分 `a = -k*(x-target) - c*v`，步长归一化到 60fps（高刷屏速度一致），切后台回来钳制 dt 防积分爆炸。
+  - 两套刚度：滑出 `SPRING_OUT = { stiffness: 0.04, damping: 0.25 }`（约 0.15~0.2s 甩出屏幕）；滑入/回弹 `SPRING_IN = { stiffness: 0.2, damping: 0.6 }`（约 0.3s 收尾，带 ~4.6px 轻微弹性回弹）。
+  - 抬手速度 `vx` 由 px/ms 换算为 px/帧后注入弹簧：快扫甩得快、慢拖更柔和；回弹继承 35% 速度。
+  - 旧卡完全移出屏幕（越过 ±整屏宽度）才切题，避免旧内容仍在屏内时被替换造成闪变；新卡从另一侧屏外滑入归位。
+  - `deckStyle` 的 `transition` 恒为 `none`，位移全程 JS 逐帧驱动，无 CSS transition 叠加迟滞；组件卸载时取消 rAF。
+- **移除 PC 端滑动切题（需求）**：模板移除 `@pointerdown/@pointermove/@pointerup/@pointercancel` 绑定，删除 `onDeckDown/onDeckMove/onDeckUp/onDeckCancel` 四个指针函数（原仅响应 `pointerType === 'mouse'` 的桌面拖拽）。现仅保留移动端 Touch Events 滑动；PC 端仍可用「上一题/下一题」按钮、键盘 ← →、答题卡跳转。`@click.capture` 拦截保留，防止滑动松手误选选项。
+- 未涉及后端接口、数据库与题库数据。
+- 验证：前端 `vite build` 通过；弹簧逻辑单元测试 10/10 通过（快扫左滑切题、完全移出后才切题、动画结束归位、总时长 0.47s、慢拖过阈值也切题、未过阈值回弹、首题右滑不越界、快扫滑出快于慢拖）；CSS 无 `.q-panel` transition 冲突。
