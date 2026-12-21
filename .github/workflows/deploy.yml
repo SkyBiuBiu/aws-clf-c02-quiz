@@ -6,7 +6,8 @@ name: Build, Release & Deploy
 # 3) SSH 到服务器，从 codeload 下载该 tag 源码 → docker compose build（本地）→ up -d → 健康检查 → 失败回滚
 on:
   push:
-    branches: [main]
+    # 仅 tag 推送触发发布/部署。切勿监听 main 分支：
+    # 否则每次推代码都会用 GITHUB_RUN_NUMBER 生成 v1.0.<run号> 幽灵版本并自动建 tag/Release。
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -33,6 +34,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 供手动触发兜底时 git describe 取最近 tag
 
       - uses: docker/setup-buildx-action@v3
 
@@ -47,9 +50,14 @@ jobs:
         id: version
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            # 常规发布：版本号就是推送的 tag 名，保证 Release 与 tag 严格对齐
             V="${GITHUB_REF#refs/tags/}"
+          elif [ -n "${{ inputs.rollback_tag }}" ]; then
+            # 手动回滚：使用用户指定的已存在 tag
+            V="${{ inputs.rollback_tag }}"
           else
-            V="v1.0.${GITHUB_RUN_NUMBER}"
+            # 手动触发但未指定版本：取最近的一次 tag，绝不生成新版本号
+            V="$(git describe --tags --abbrev=0 2>/dev/null || echo v1.0.0)"
           fi
           echo "version=${V}" >> "$GITHUB_OUTPUT"
           echo "版本号: ${V}"
@@ -83,6 +91,8 @@ jobs:
   release:
     name: 生成 GitHub Release
     needs: build
+    # 仅 tag 推送创建 Release；手动回滚(workflow_dispatch)不新建 Release
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -105,7 +115,8 @@ jobs:
 
   deploy:
     name: SSH 部署到服务器（本地构建 compose 双容器）
-    needs: [build, release]
+    # 只依赖 build（release 在手动回滚时会跳过，若依赖它会导致 deploy 被连带跳过）
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: 确定部署 tag
