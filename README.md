@@ -223,6 +223,10 @@ npm run build
 cd ../backend
 pip install -r requirements.txt
 uvicorn main:app --host 127.0.0.1 --port 8000
+
+# 运行自动化测试（隔离临时数据库，不污染 data/quiz.db）
+pip install -r requirements-dev.txt
+python -m pytest tests/ -q
 ```
 
 > 提示：本地前后端分离开发时，需将前端的 API 请求指向后端地址（生产环境由 nginx 统一反代 `/api`，无需额外配置）。构建产物位于 `frontend/dist/`。
@@ -249,11 +253,14 @@ uvicorn main:app --host 127.0.0.1 --port 8000
 
 ## API 概览
 
+> **匿名设备凭证**：除 `/health`、`/api/meta`、`/api/domains`、`/api/device/claim` 外，其余 `/api/*` 接口需携带服务端签发的 `dq_device` HttpOnly Cookie（HMAC 签名），且请求中的 `device_id` 须与凭证绑定值一致，否则返回 `401/403`。前端通过 `POST /api/device/claim` 自动认领（传入 localStorage 中已有的 `device_id` 即可兼容老数据）。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/health` | 健康检查 |
+| GET | `/health` | 深度健康检查（题库、数据库、版本） |
 | GET | `/api/meta` | 题库统计（总数 / 单选 / 多选 / 考域分布） |
 | GET | `/api/domains` | 四大考域及题数 |
+| POST | `/api/device/claim` | 签发/绑定匿名设备凭证 `{device_id?}`，设置 HttpOnly Cookie |
 | GET | `/api/questions?page&size&keyword&status&domain&device_id` | 题目列表 |
 | GET | `/api/questions/{seq}?device_id` | 题目详情（不含答案） |
 | POST | `/api/submit` | 单题提交判分 `{device_id, seq, answer, mode}` |
@@ -288,7 +295,7 @@ uvicorn main:app --host 127.0.0.1 --port 8000
 
 ### 流水线步骤
 
-构建 api/web 双镜像 → 推送 GHCR（版本存档）→ 生成 GitHub Release → 通过 SSH 在目标服务器本地 `docker compose build` 并 `up -d` → 健康检查 → 失败自动回滚。
+后端 pytest 自动化测试（发版门禁，失败则阻断后续构建与部署）→ 构建 api/web 双镜像 → 推送 GHCR（版本存档）→ 生成 GitHub Release → 通过 SSH 在目标服务器本地 `docker compose build` 并 `up -d` → 健康检查 → 失败自动回滚。
 
 > 采用服务器本地构建而非拉取 GHCR：国内服务器拉取大镜像层极慢，源码包与依赖源可达，因此 GHCR 仅作版本存档。
 
