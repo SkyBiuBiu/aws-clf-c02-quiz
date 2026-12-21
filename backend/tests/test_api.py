@@ -229,3 +229,24 @@ def test_device_isolation(client, device):
     client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "C"})
     assert client.get("/api/stats", params={"device_id": "another-device"}).json()["total"] == 0
     assert client.get("/api/stats", params={"device_id": device}).json()["total"] == 1
+
+
+# ---------- health 深度检查 ----------
+
+def test_health_deep_fields(client):
+    d = client.get("/health").json()
+    assert d["status"] == "ok"
+    assert d["version"]
+    assert d["database"] == "ok"
+    assert d["questions"] == 719
+
+
+# ---------- 连接池复用 ----------
+
+def test_db_pool_reuse():
+    import main
+    with main._db() as c1:
+        c1.execute("SELECT 1").fetchone()
+    # 归还后应可复用（池非空），不会报错
+    with main._db() as c2:
+        assert c2.execute("SELECT 1").fetchone()[0] == 1

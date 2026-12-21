@@ -1,0 +1,99 @@
+# -*- coding: utf-8 -*-
+"""路由：题目列表/详情、单题提交与即时判分"""
+import random, time, uuid
+from datetime import datetime
+from fastapi import APIRouter, HTTPException
+
+from config import (
+    APP_VERSION, QUESTIONS, QMAP, DOMAIN_NAMES,
+    _norm, _question_public, _question_with_answer,
+)
+from db import _db, _now, _last_map
+from models import (
+    SubmitIn, ExamCreateIn, ExamSubmitIn, DeviceIn,
+    RecordIdsIn, WrongClearIn, WrongRestoreIn, RecordsClearIn,
+)
+
+router = APIRouter()
+
+
+@router.get("/api/questions")
+def list_questions(page: int = 1, size: int = 20, keyword: str = "",
+                   status: str = "", domain: str = "", device_id: str = ""):
+    """题目列表：分页 / 关键词 / 答题状态 / 考域筛选"""
+    page = max(1, page); size = min(200, max(1, size))
+    answered = {}
+    if device_id:
+        with _db() as c:
+            answered = _last_map(c, device_id)
+    kw = keyword.strip().lower()
+    result = []
+    for q in QUESTIONS:
+        if kw and kw not in q["stem"].lower():
+            continue
+        if domain and q.get("domain") != domain:
+            continue
+        st = answered.get(q["seq"])
+        if status == "correct" and st != 1: continue
+        if status == "wrong" and st != 0: continue
+        if status == "unanswered" and st is not None: continue
+        result.append({
+            "seq": q["seq"], "stem": q["stem"], "domain": q.get("domain", "D3"),
+            "multi": len(q["answer"]) > 1,
+            "option_count": len(q["options"]),
+            "status": "correct" if st == 1 else ("wrong" if st == 0 else "unanswered"),
+        })
+    total = len(result)
+    start = (page - 1) * size
+    return {"total": total, "page": page, "size": size,
+            "items": result[start:start + size]}
+
+
+@router.get("/api/questions/{seq}")
+def get_question(seq: int, device_id: str = ""):
+    """题目详情：题干 + 选项（不含答案），附该设备最近一次作答"""
+    q = QMAP.get(seq)
+    if not q:
+        raise HTTPException(404, "题目不存在")
+    last = None
+    if device_id:
+        with _db() as c:
+            r = c.execute(
+                "SELECT user_answer, is_correct FROM records WHERE device_id=? AND seq=? "
+                "ORDER BY id DESC LIMIT 1", (device_id, seq)).fetchone()
+            if r:
+                last = {"user_answer": r["user_answer"], "is_correct": bool(r["is_correct"])}
+    out = _question_public(q)
+    out["last"] = last
+    return out
+
+
+@router.post("/api/submit")
+def submit(inp: SubmitIn):
+    """单题提交：判分 + 落库 + 返回对错/正确答案/解析"""
+    q = QMAP.get(inp.seq)
+    if not q:
+        raise HTTPException(404, "题目不存在")
+    user = _norm(inp.answer)
+    correct = _norm(q["answer"])
+    ok = 1 if user == correct else 0
+    with _db() as c:
+        c.execute(
+            "INSERT INTO records(device_id,seq,user_answer,correct_answer,is_correct,mode,created_at) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (inp.device_id, inp.seq, user, correct, ok, inp.mode, _now()))
+    return {"correct": bool(ok), "user_answer": user, "correct_answer": correct,
+            "explain": q["explain"]}
+
+
+@router.post("/api/check")
+def check(inp: SubmitIn):
+    """即时判分：只返回对错，不落库（交卷时统一落库）"""
+    q = QMAP.get(inp.seq)
+    if not q:
+        raise HTTPException(404, "题目不存在")
+    user = _norm(inp.answer)
+    correct = _norm(q["answer"])
+    return {"correct": bool(user) and user == correct, "user_answer": user,
+            "correct_answer": correct, "explain": q["explain"],
+            "empty": not user}
