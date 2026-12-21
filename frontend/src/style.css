@@ -372,6 +372,11 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .inline-feedback {
   margin-top: 18px; padding: 12px 14px; border-radius: 10px;
   border: 1px solid var(--line); background: #f7f8fa;
+  animation: fb-pop .16s cubic-bezier(.2, .7, .3, 1) both;
+}
+@keyframes fb-pop {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .inline-feedback.right { background: #f4fbf6; border-color: #cdebd4; }
 .inline-feedback.wrong { background: #fef6f6; border-color: #f5cdcd; }

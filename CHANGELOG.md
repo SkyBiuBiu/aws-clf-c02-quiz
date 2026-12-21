@@ -205,3 +205,12 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
 - **PWA**：新增 `manifest.json`、图标、`sw.js`（应用壳与静态资源缓存、API 永不缓存、导航网络优先回退），`main.js` 注册 Service Worker，`index.html` 增加 manifest/theme-color 等；nginx 对 `/sw.js` 与 `/manifest.json` 设置不缓存。
 - **文档**：`backend/tools/CHANGES.md` 归位为根目录 `CHANGELOG.md`；README 同步目录结构、测试方式、API 与 CI 说明。
 - 分支流程：`feature/backend-tests-ci` → `feature/backend-hardening` → `feature/device-auth` → `feature/frontend-a11y-pwa` → `docs/changelog-v1.0.20` 逐个合并回 main 后统一打 tag 发布。
+
+## 十六、v1.0.21 练习模式即时反馈（本地判分）+ 左上角 LOGO 回首页
+
+- **问题**：练习模式点选/确认答案后，「回答正确/回答错误」反馈需等待一次 `POST /api/check` 网络往返（跨网 RTT 约 200ms+），点击到弹出反馈与答题卡着色有明显延迟；且判分期间出现「评分中…」并锁定选项。
+- **后端**（`backend/config.py`、`backend/routers/exams.py`）：练习模式在组卷 `POST /api/exam/create` 与恢复 `GET /api/exam/{exam_id}/paper` 时随题下发 `correct_answer` 与 `explain`（复用 `_question_with_answer`）；**考试模式 `exam` 仍严格只返回 `_question_public`，交卷前不含任何答案/解析**。练习模式本身作答后即揭示答案与解析，不涉及防作弊。
+- **前端**（`frontend/src/components/ExamRunner.vue`）：新增 `normAns / localFeedback / applyFeedback`，练习模式判分改为本地同步计算——点击选项后对错反馈、正确答案/作答答案、解析、答题卡 ✓/✗ 着色与进度在同一帧内完成，不再出现「评分中…」等待；仅当题目缺少答案字段（旧缓存试卷）时回退 `/api/check`。刷新恢复 `rejudgePending` 同样本地同步回填，不再逐题发起 `check` 请求。
+- **动效**（`frontend/src/style.css`）：`.inline-feedback` 增加 160ms 轻量上浮淡入（`fb-pop`），按题 `key` 重新触发入场；`prefers-reduced-motion` 下自动瞬时完成。
+- **左上角 LOGO 回首页**：新增 `frontend/src/homeSignal.js` 全局信号；`App.vue` 给 `.brand` 增加 `title="返回首页"`，在其他路由由 `router-link` 正常跳转，已在首页（`/`）时阻止默认跳转并发出 `requestHome()`；`Exam.vue` 监听信号后将「答题中 / 成绩单」视图复位到组卷首页，未交卷试卷与背题进度保留在本地会话中，首页显示「继续答题 / 继续背题」入口并提示进度已保留。
+- **验证**：`pytest` 37/37 通过（新增练习模式 create/paper 含答案、exam 模式不含答案的隔离用例）；`vite build` 通过；无头浏览器实测：练习多选确认后反馈 **19.8ms** 出现、**0 次 `/api/check` 请求**、答题卡格子同帧着色；刷新恢复后反馈即时回填（0 次 check 请求）；点击 LOGO 回到首页且恢复条正常展示未完成试卷。

@@ -249,6 +249,7 @@ import ExamRunner from '../components/ExamRunner.vue'
 import ExplainBox from '../components/ExplainBox.vue'
 import { getDeviceId, apiFetch } from '../device.js'
 import { loadActive, clearActive } from '../session.js'
+import { homeRequest } from '../homeSignal.js'
 
 const router = useRouter()
 const device = getDeviceId()
@@ -616,6 +617,27 @@ function clearHistory() {
     },
   })
 }
+
+// 点左上角 LOGO 回首页（当前已在 / 路由时路由不变）：复位到组卷首页；
+// 未交卷试卷/背题进度仍保存在本地会话中，首页顶部会显示「继续答题 / 继续背题」入口。
+watch(homeRequest, () => {
+  if (phase.value === 'setup') return
+  const wasDoing = phase.value === 'doing'
+  starting.value = false
+  exam.value = null
+  result.value = null
+  resultFromHistory.value = false
+  phase.value = 'setup'
+  window.scrollTo({ top: 0 })
+  Promise.all([loadHistory(1), refreshStats()])
+  checkResume()
+  if (wasDoing) {
+    const a = loadActive()
+    Message.info(a?.mode === 'recite'
+      ? '已返回首页，背题进度已保留，可继续背题'
+      : '已返回首页，答题进度已保留，可继续答题')
+  }
+})
 
 onMounted(async () => {
   checkResume()

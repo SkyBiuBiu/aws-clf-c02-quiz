@@ -75,7 +75,7 @@
               </div>
 
               <!-- 背题模式：直接展示正确选项与完整解析 -->
-              <div v-if="isRecite" class="inline-feedback right recite-feedback">
+              <div v-if="isRecite" :key="'recite-' + current.seq" class="inline-feedback right recite-feedback">
                 <div class="fb-head">
                   <b class="ok">✓ 正确答案</b>
                   <span class="ans-chip">正确选项 <b class="answer">{{ fmtAns(current.correct_answer) }}</b></span>
@@ -85,7 +85,7 @@
               </div>
 
               <!-- 练习模式：即时反馈 -->
-              <div v-if="fb" class="inline-feedback" :class="fb.correct ? 'right' : 'wrong'">
+              <div v-if="fb" :key="'fb-' + current.seq" class="inline-feedback" :class="fb.correct ? 'right' : 'wrong'">
                 <div class="fb-head">
                   <b :class="fb.correct ? 'ok' : 'bad'">{{ fbTitle }}</b>
                   <span class="ans-chip">正确答案 <b class="answer">{{ fmtAns(fb.correct_answer) }}</b></span>
@@ -298,6 +298,10 @@ const dotIndexes = computed(() => {
 
 function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
 function isSelected(label) { return selected.value.includes(label) }
+// 与后端 _norm 一致的规范化：仅保留 A–E、去重、升序
+function normAns(s) {
+  return [...new Set(String(s || '').toUpperCase().replace(/[^A-E]/g, ''))].sort().join('')
+}
 
 function optClass(label) {
   if (isRecite.value) return (current.value.correct_answer || '').includes(label) ? 'correct' : ''
@@ -335,7 +339,7 @@ function onOption(label) {
     } else {
       answers.value = { ...answers.value, [q.seq]: label }
       cancelPending()
-      judge(q.seq, label, true)                // 单选：点选即判
+      judge(q, label, true)                    // 单选：点选即判
     }
   } else {
     // 考试模式：自由勾选/修改，交卷统一判分
@@ -344,8 +348,36 @@ function onOption(label) {
   }
 }
 
+// 本地生成反馈对象（字段与 /api/check 返回保持一致）
+function localFeedback(q, answer) {
+  const user = normAns(answer)
+  const correct = normAns(q.correct_answer)
+  return { correct: !!user && user === correct, user_answer: user,
+           correct_answer: correct, explain: q.explain || '', empty: !user }
+}
+
+function applyFeedback(seq, d, allowAuto) {
+  feedback.value = { ...feedback.value, [seq]: d }
+  if (allowAuto && d.correct && autoNext.value && current.value.seq === seq) {
+    scheduleNext(seq)
+  }
+}
+
 // 判分（即时反馈，不落库）。allowAuto：答对是否允许自动下一题
-async function judge(seq, answer, allowAuto) {
+// 练习模式组卷/恢复接口已随题下发 correct_answer 与 explain → 本地同步判分，
+// 点击选项后对错反馈与答题卡着色在同一帧内完成，不再等待一次网络往返；
+// 仅当题目数据缺少答案字段（如旧缓存试卷）时回退到 /api/check。
+function judge(q, answer, allowAuto) {
+  const seq = q.seq
+  if (typeof q.correct_answer === 'string') {
+    if ((answers.value[seq] || '') !== (answer || '')) return
+    applyFeedback(seq, localFeedback(q, answer), allowAuto)
+    return
+  }
+  judgeRemote(seq, answer, allowAuto)
+}
+
+async function judgeRemote(seq, answer, allowAuto) {
   if (checking.value) return
   checking.value = seq
   try {
@@ -358,10 +390,7 @@ async function judge(seq, answer, allowAuto) {
     const d = await r.json()
     // 请求期间答案被改动 → 丢弃这次结果
     if ((answers.value[seq] || '') !== (answer || '')) return
-    feedback.value = { ...feedback.value, [seq]: d }
-    if (allowAuto && d.correct && autoNext.value && current.value.seq === seq) {
-      scheduleNext(seq)
-    }
+    applyFeedback(seq, d, allowAuto)
   } catch (e) {
     Message.error('网络异常，评分失败，请重试')
   } finally {
@@ -369,12 +398,23 @@ async function judge(seq, answer, allowAuto) {
   }
 }
 
-// 刷新恢复：练习模式下已有作答但未判分的题，自动重新判分回填反馈
-async function rejudgePending() {
+// 刷新恢复：练习模式下已有作答但未判分的题，自动重新判分回填反馈（本地同步完成，不再逐题请求）
+function rejudgePending() {
   if (exam.value.mode !== 'practice') return
   const todo = exam.value.questions.filter(q => (answers.value[q.seq] || '').length && !feedback.value[q.seq])
   if (!todo.length) return
-  const out = await Promise.all(todo.map(async (q) => {
+  const patch = {}
+  const remote = []
+  for (const q of todo) {
+    if (typeof q.correct_answer === 'string') patch[q.seq] = localFeedback(q, answers.value[q.seq])
+    else remote.push(q)
+  }
+  if (Object.keys(patch).length) feedback.value = { ...feedback.value, ...patch }
+  if (remote.length) rejudgeRemoteMany(remote)
+}
+
+async function rejudgeRemoteMany(list) {
+  const out = await Promise.all(list.map(async (q) => {
     try {
       const r = await apiFetch('/api/check', {
         method: 'POST',
@@ -396,7 +436,7 @@ function confirmMulti() {
   const ans = answers.value[q.seq] || ''
   if (!ans) return
   cancelPending()
-  judge(q.seq, ans, true)
+  judge(q, ans, true)
 }
 
 // 「查看解析」：不改答案直接看（按未作答判分，交卷后进错题本）
@@ -409,7 +449,7 @@ function viewExplain() {
     if (f.correct) explainOpen.value = { ...explainOpen.value, [q.seq]: true }
     return
   }
-  judge(q.seq, answers.value[q.seq] || '', false)
+  judge(q, answers.value[q.seq] || '', false)
 }
 
 // ===== 标记本题 =====
