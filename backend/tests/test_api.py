@@ -384,3 +384,112 @@ def test_questions_status_mastered_consistent(client, device):
     assert all(x["seq"] != 1 for x in q["items"])
     m = client.get("/api/questions", params={"device_id": device, "status": "mastered", "size": 200}).json()
     assert [x["seq"] for x in m["items"]] == [1]
+
+
+# ---------- 分片下发 / 练习逐题落库（v1.0.22）----------
+
+def test_exam_create_returns_first_chunk_only(client, device):
+    """组卷不再整卷下发：create 只返回元数据 + seqs + 首片 20 题，其余分片按需获取"""
+    d = client.post("/api/exam/create", json={
+        "device_id": device, "count": 25, "mode": "practice", "order": "seq"}).json()
+    assert d["total"] == 25 and len(d["seqs"]) == 25
+    assert d["chunk_size"] == 20 and d["offset"] == 0
+    assert len(d["questions"]) == 20
+    assert all("correct_answer" in q and "explain" in q for q in d["questions"])
+    chunk = client.get(f"/api/exam/{d['exam_id']}/questions",
+                       params={"device_id": device, "offset": 20, "limit": 20}).json()
+    assert chunk["offset"] == 20 and chunk["total"] == 25
+    assert len(chunk["questions"]) == 5
+    assert [q["seq"] for q in chunk["questions"]] == d["seqs"][20:]
+
+
+def test_exam_chunk_exam_mode_hides_answer(client, device):
+    d = client.post("/api/exam/create", json={
+        "device_id": device, "count": 25, "mode": "exam", "order": "seq"}).json()
+    assert all("correct_answer" not in q and "explain" not in q for q in d["questions"])
+    chunk = client.get(f"/api/exam/{d['exam_id']}/questions",
+                       params={"device_id": device, "offset": 20, "limit": 50}).json()
+    assert len(chunk["questions"]) == 5
+    assert all("correct_answer" not in q and "explain" not in q for q in chunk["questions"])
+
+
+def test_exam_chunk_validation(client, device):
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 3, "mode": "practice"}).json()
+    eid = d["exam_id"]
+    assert client.get(f"/api/exam/{eid}/questions",
+                      params={"device_id": "other-device"}).status_code == 403
+    assert client.get("/api/exam/nope/questions", params={"device_id": device}).status_code == 404
+    c = client.get(f"/api/exam/{eid}/questions",
+                   params={"device_id": device, "offset": -5, "limit": 999}).json()
+    assert c["offset"] == 0 and c["limit"] == 50 and len(c["questions"]) == 3
+
+
+def test_practice_progress_answer_idempotent(client, device):
+    """练习逐题落库：答错进错题本；重复同步幂等不产生重复记录；查看解析不计错题"""
+    d = client.post("/api/exam/create", json={
+        "device_id": device, "seqs": [1, 2, 3], "mode": "practice", "scope": "错题重练"}).json()
+    eid = d["exam_id"]
+    body = {"exam_id": eid, "device_id": device, "seq": 1, "answer": "A"}
+    r = client.post("/api/exam/answer", json=body).json()
+    assert r["ok"] and r["correct"] is False and r["correct_answer"] == "C"
+    client.post("/api/exam/answer", json=body)  # 离线重试重复同步
+    recs = client.get("/api/records", params={"device_id": device}).json()
+    assert recs["total"] == 1 and recs["items"][0]["seq"] == 1
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 1
+    # 仅查看解析（未作答）：不写 records、不进错题本
+    v = client.post("/api/exam/answer", json={
+        "exam_id": eid, "device_id": device, "seq": 2, "answer": "", "viewed_explain": True}).json()
+    assert v["viewed_explain"] is True and v["empty"] is True
+    assert client.get("/api/records", params={"device_id": device}).json()["total"] == 1
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 1
+
+
+def test_practice_answer_wrong_clears_mastered(client, device):
+    d = client.post("/api/exam/create", json={
+        "device_id": device, "seqs": [1, 2], "mode": "practice"}).json()
+    eid = d["exam_id"]
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "A"})
+    client.post("/api/wrong/master", json={"device_id": device, "seq": 1})
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 0
+    client.post("/api/exam/answer", json={"exam_id": eid, "device_id": device, "seq": 1, "answer": "B"})
+    w = client.get("/api/wrong", params={"device_id": device}).json()
+    assert w["total"] == 1 and w["items"][0]["seq"] == 1
+    assert client.get("/api/wrong/mastered", params={"device_id": device}).json()["total"] == 0
+
+
+def test_practice_answer_validation(client, device):
+    e = client.post("/api/exam/create", json={"device_id": device, "count": 2, "mode": "exam"}).json()
+    r = client.post("/api/exam/answer", json={
+        "exam_id": e["exam_id"], "device_id": device, "seq": e["seqs"][0], "answer": "A"})
+    assert r.status_code == 400  # 考试模式不走逐题落库
+    p = client.post("/api/exam/create", json={"device_id": device, "count": 2, "mode": "practice"}).json()
+    eid = p["exam_id"]
+    assert client.post("/api/exam/answer", json={
+        "exam_id": eid, "device_id": "other-device", "seq": p["seqs"][0], "answer": "A"}).status_code == 403
+    assert client.post("/api/exam/answer", json={
+        "exam_id": eid, "device_id": device, "seq": 999999, "answer": "A"}).status_code == 404
+    client.post("/api/exam/submit", json={"exam_id": eid, "device_id": device, "answers": []})
+    assert client.post("/api/exam/answer", json={
+        "exam_id": eid, "device_id": device, "seq": p["seqs"][0], "answer": "A"}).status_code == 400
+
+
+def test_practice_submit_reconciles_records(client, device):
+    """练习已逐题落库后交卷：按全量答案对账，不重复、不丢失；未作答仍不进入错题本"""
+    d = client.post("/api/exam/create", json={
+        "device_id": device, "seqs": [1, 2, 3], "mode": "practice", "scope": "错题重练"}).json()
+    eid = d["exam_id"]
+    client.post("/api/exam/answer", json={"exam_id": eid, "device_id": device, "seq": 1, "answer": "A"})
+    correct1 = d["questions"][0]["correct_answer"]
+    correct2 = d["questions"][1]["correct_answer"]
+    res = client.post("/api/exam/submit", json={
+        "exam_id": eid, "device_id": device,
+        "answers": [{"seq": 1, "answer": "A"},
+                    {"seq": 2, "answer": correct2},
+                    {"seq": 3, "answer": ""}]}).json()
+    assert res["total"] == 3 and res["correct"] == 1
+    recs = client.get("/api/records", params={"device_id": device}).json()
+    assert recs["total"] == 2
+    assert sorted(x["seq"] for x in recs["items"]) == [1, 2]
+    w = client.get("/api/wrong", params={"device_id": device}).json()
+    assert [x["seq"] for x in w["items"]] == [1]
+    assert correct1 != "A"

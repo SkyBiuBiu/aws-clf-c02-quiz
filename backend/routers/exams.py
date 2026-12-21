@@ -5,16 +5,28 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 
 from config import (
-    APP_VERSION, QUESTIONS, QMAP, DOMAIN_NAMES,
+    APP_VERSION, QUESTIONS, QMAP, DOMAIN_NAMES, EXAM_CHUNK_SIZE,
     _norm, _question_public, _question_with_answer,
 )
 from db import _db, _now, _last_map, _save_answer_record
 from models import (
-    SubmitIn, ExamCreateIn, ExamSubmitIn, DeviceIn,
+    SubmitIn, ExamCreateIn, ExamSubmitIn, ExamAnswerIn, DeviceIn,
     RecordIdsIn, WrongClearIn, WrongRestoreIn, RecordsClearIn,
 )
 
 router = APIRouter()
+
+
+def _serialize_question(q: dict, mode: str) -> dict:
+    """统一按模式序列化：背题/练习含答案与解析（供本地即时判分/背题展示），考试模式不含答案"""
+    return _question_with_answer(q) if mode in ("recite", "practice") else _question_public(q)
+
+
+def _exam_payload(exam, seqs: list, mode: str, offset: int = 0):
+    """分片返回题目：只下发 offset 起始的 EXAM_CHUNK_SIZE 题，其余由分片接口按需获取"""
+    chunk_seqs = seqs[offset:offset + EXAM_CHUNK_SIZE]
+    questions = [_serialize_question(QMAP[s], mode) for s in chunk_seqs if s in QMAP]
+    return {"seqs": seqs, "chunk_size": EXAM_CHUNK_SIZE, "offset": offset, "questions": questions}
 
 
 @router.post("/api/exam/create")
@@ -85,18 +97,41 @@ def exam_create(inp: ExamCreateIn):
                 "INSERT INTO exam_items(exam_id,seq,correct_answer) VALUES(?,?,?)",
                 (exam_id, q["seq"], _norm(q["answer"])))
 
-    return {
+    seqs = [q["seq"] for q in picked]
+    result = {
         "exam_id": exam_id, "mode": mode, "total": count,
         "limit_min": limit_min if limit_min > 0 else None,
         "domain": inp.domain, "order": order, "only": only, "scope": scope,
         "started_at": now, "expires_at": expires_at,
-        "questions": [(_question_with_answer(q) if mode in ("recite", "practice") else _question_public(q)) for q in picked],
     }
+    result.update(_exam_payload(None, seqs, mode, 0))
+    return result
+
+
+@router.get("/api/exam/{exam_id}/questions")
+def exam_questions(exam_id: str, device_id: str, offset: int = 0, limit: int = EXAM_CHUNK_SIZE):
+    """按偏移分片取题（稀疏加载/离线缓存用）：背题/练习含答案与解析，考试模式不含答案"""
+    offset = max(0, int(offset))
+    limit = min(50, max(1, int(limit)))
+    with _db() as c:
+        exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
+        if not exam:
+            raise HTTPException(404, "试卷不存在")
+        if exam["device_id"] != device_id:
+            raise HTTPException(403, "设备不匹配")
+        rows = c.execute(
+            "SELECT seq FROM exam_items WHERE exam_id=? ORDER BY rowid LIMIT ? OFFSET ?",
+            (exam_id, limit, offset)).fetchall()
+        total = exam["total"]
+    questions = [_serialize_question(QMAP[r["seq"]], exam["mode"])
+                 for r in rows if r["seq"] in QMAP]
+    return {"exam_id": exam_id, "mode": exam["mode"], "offset": offset,
+            "limit": limit, "total": total, "questions": questions}
 
 
 @router.get("/api/exam/{exam_id}/paper")
 def exam_paper(exam_id: str, device_id: str):
-    """取回未交卷试卷（刷新/关闭页面后恢复答题用）：结构同 create；
+    """取回未交卷试卷（刷新/关闭页面后恢复答题用）：结构同 create（元数据 + seqs + 首片题目）；
     背题/练习模式含答案与解析，考试模式不含答案"""
     with _db() as c:
         exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
@@ -108,15 +143,62 @@ def exam_paper(exam_id: str, device_id: str):
             raise HTTPException(400, "该试卷已提交")
         rows = c.execute(
             "SELECT seq FROM exam_items WHERE exam_id=? ORDER BY rowid", (exam_id,)).fetchall()
-    picked = [QMAP[r["seq"]] for r in rows if r["seq"] in QMAP]
-    with_answer = exam["mode"] in ("recite", "practice")
-    return {
+    seqs = [r["seq"] for r in rows if r["seq"] in QMAP]
+    result = {
         "exam_id": exam_id, "mode": exam["mode"], "total": exam["total"],
         "limit_min": exam["limit_min"], "domain": "",
         "scope": exam["scope"],
         "started_at": exam["started_at"], "expires_at": exam["expires_at"],
-        "questions": [(_question_with_answer(q) if with_answer else _question_public(q)) for q in picked],
     }
+    result.update(_exam_payload(exam, seqs, exam["mode"], 0))
+    return result
+
+
+@router.post("/api/exam/answer")
+def exam_answer(inp: ExamAnswerIn):
+    """练习模式逐题落库（幂等，支持离线队列重试）：
+    - 已作答：写入/更新 records，答错同步清除 mastered 标记（可回流错题本）；
+    - 仅查看解析（未作答，viewed_explain=True）：只标记 exam_items.viewed_explain，
+      不写入 records、不计入错题本。"""
+    with _db() as c:
+        exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (inp.exam_id,)).fetchone()
+        if not exam:
+            raise HTTPException(404, "试卷不存在")
+        if exam["device_id"] != inp.device_id:
+            raise HTTPException(403, "设备不匹配")
+        if exam["submitted_at"]:
+            raise HTTPException(400, "该试卷已提交")
+        if exam["mode"] != "practice":
+            raise HTTPException(400, "仅练习模式支持逐题保存")
+        item = c.execute(
+            "SELECT seq,correct_answer FROM exam_items WHERE exam_id=? AND seq=?",
+            (inp.exam_id, inp.seq)).fetchone()
+        if not item:
+            raise HTTPException(404, "题目不在本试卷中")
+        user = _norm(inp.answer)
+        correct = item["correct_answer"]
+        ok = 1 if user and user == correct else 0
+        if user:
+            c.execute(
+                "UPDATE exam_items SET user_answer=?,is_correct=?,viewed_explain=? WHERE exam_id=? AND seq=?",
+                (user, ok, 1 if inp.viewed_explain else 0, inp.exam_id, inp.seq))
+            _save_answer_record(c, inp.device_id, inp.seq, user, correct, ok,
+                                "practice", inp.exam_id, _now())
+        elif inp.viewed_explain:
+            c.execute(
+                "UPDATE exam_items SET user_answer='',is_correct=0,viewed_explain=1 WHERE exam_id=? AND seq=?",
+                (inp.exam_id, inp.seq))
+            c.execute("DELETE FROM records WHERE device_id=? AND exam_id=? AND seq=?",
+                      (inp.device_id, inp.exam_id, inp.seq))
+        else:
+            c.execute(
+                "UPDATE exam_items SET user_answer='',is_correct=NULL,viewed_explain=0 WHERE exam_id=? AND seq=?",
+                (inp.exam_id, inp.seq))
+            c.execute("DELETE FROM records WHERE device_id=? AND exam_id=? AND seq=?",
+                      (inp.device_id, inp.exam_id, inp.seq))
+    return {"ok": True, "seq": inp.seq, "correct": bool(ok), "user_answer": user,
+            "correct_answer": correct, "viewed_explain": bool(inp.viewed_explain),
+            "empty": not user}
 
 
 @router.post("/api/exam/submit")

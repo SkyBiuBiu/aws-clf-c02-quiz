@@ -28,6 +28,14 @@ class ExamSubmitIn(BaseModel):
     answers: list             # [{"seq":1,"answer":"C"}, ...]
 
 
+class ExamAnswerIn(BaseModel):
+    exam_id: str
+    device_id: str
+    seq: int
+    answer: str = ""
+    viewed_explain: bool = False   # 练习模式仅查看解析（未作答）：只标记，不计错题
+
+
 class DeviceIn(BaseModel):
     device_id: str
 
