@@ -1,0 +1,231 @@
+# -*- coding: utf-8 -*-
+"""覆盖 21 个 API 的核心行为：读接口、单题提交/判分、组卷/交卷、错题本、记录、统计、设备隔离。"""
+import pytest
+
+
+# ---------- 只读/元数据接口 ----------
+
+def test_health(client):
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
+
+
+def test_meta(client):
+    d = client.get("/api/meta").json()
+    assert d["total"] == 719
+    assert d["single"] + d["multi"] == 719
+    assert set(d["domains"]) == {"D1", "D2", "D3", "D4"}
+
+
+def test_domains(client):
+    d = client.get("/api/domains").json()
+    assert [x["code"] for x in d] == ["D1", "D2", "D3", "D4"]
+    assert sum(x["count"] for x in d) == 719
+
+
+def test_questions_pagination(client):
+    d = client.get("/api/questions", params={"page": 1, "size": 10}).json()
+    assert d["total"] == 719
+    assert d["size"] == 10
+    assert len(d["items"]) == 10
+
+
+def test_questions_keyword(client):
+    d = client.get("/api/questions", params={"keyword": "S3", "size": 200}).json()
+    assert d["total"] > 0
+    assert d["total"] < 719
+
+
+def test_questions_domain_filter(client):
+    d = client.get("/api/questions", params={"domain": "D1", "size": 200}).json()
+    assert d["total"] > 0
+    assert all(x["domain"] == "D1" for x in d["items"])
+
+
+def test_question_detail_no_answer(client):
+    d = client.get("/api/questions/1").json()
+    assert d["seq"] == 1
+    assert "answer" not in d and "correct_answer" not in d
+    assert "explain" not in d
+    assert len(d["options"]) >= 2
+
+
+def test_question_detail_not_found(client):
+    assert client.get("/api/questions/999999").status_code == 404
+
+
+# ---------- 单题提交 / 判分 ----------
+
+def test_submit_correct(client, device):
+    r = client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "C", "mode": "practice"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["correct"] is True
+    assert d["correct_answer"] == "C"
+    assert "explain" in d
+
+
+def test_submit_wrong(client, device):
+    r = client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "A", "mode": "practice"})
+    assert r.json()["correct"] is False
+
+
+def test_submit_normalizes_multi(client, device):
+    r = client.post("/api/submit", json={"device_id": device, "seq": 633, "answer": "A, C", "mode": "practice"})
+    assert r.json()["user_answer"] == "AC"
+
+
+def test_check_no_persist(client, device):
+    r = client.post("/api/check", json={"device_id": device, "seq": 1, "answer": "C"})
+    assert r.json()["correct"] is True
+    # check 不落库
+    rec = client.get("/api/records", params={"device_id": device}).json()
+    assert rec["total"] == 0
+
+
+def test_check_empty(client, device):
+    d = client.post("/api/check", json={"device_id": device, "seq": 1, "answer": ""}).json()
+    assert d["empty"] is True
+    assert d["correct"] is False
+
+
+# ---------- 组卷 / 交卷 ----------
+
+def test_exam_create_exam_no_answer(client, device):
+    r = client.post("/api/exam/create", json={"device_id": device, "count": 5, "mode": "exam", "order": "seq"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["total"] == 5
+    assert d["mode"] == "exam"
+    assert "answer" not in d["questions"][0]
+    assert "correct_answer" not in d["questions"][0]
+
+
+def test_exam_create_recite_has_answer(client, device):
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 5, "mode": "recite"}).json()
+    assert d["mode"] == "recite"
+    q = d["questions"][0]
+    assert "correct_answer" in q and "explain" in q
+    assert d["limit_min"] is None  # 背题不限时
+
+
+def test_exam_paper_restore(client, device):
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 3, "mode": "exam"}).json()
+    eid = d["exam_id"]
+    paper = client.get(f"/api/exam/{eid}/paper", params={"device_id": device})
+    assert paper.status_code == 200
+    assert paper.json()["total"] == 3
+
+
+def test_exam_paper_device_mismatch(client, device):
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 3, "mode": "exam"}).json()
+    assert client.get(f"/api/exam/{d['exam_id']}/paper", params={"device_id": "other-device"}).status_code == 403
+
+
+def test_exam_submit_scoring(client, device):
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 3, "mode": "exam", "order": "seq"}).json()
+    answers = [{"seq": q["seq"], "answer": "C"} for q in d["questions"]]  # 第1题答案为C
+    r = client.post("/api/exam/submit", json={"exam_id": d["exam_id"], "device_id": device, "answers": answers})
+    assert r.status_code == 200
+    res = r.json()
+    assert res["total"] == 3
+    assert 0 <= res["correct"] <= 3
+    assert res["rate"] == round(res["correct"] / 3 * 100, 1)
+    assert len(res["results"]) == 3
+
+
+def test_exam_submit_recite_rejected(client, device):
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 2, "mode": "recite"}).json()
+    r = client.post("/api/exam/submit", json={"exam_id": d["exam_id"], "device_id": device, "answers": []})
+    assert r.status_code == 400
+
+
+def test_exams_list_excludes_recite(client, device):
+    client.post("/api/exam/create", json={"device_id": device, "count": 2, "mode": "recite"})
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 2, "mode": "exam"}).json()
+    client.post("/api/exam/submit", json={"exam_id": d["exam_id"], "device_id": device,
+                                          "answers": [{"seq": q["seq"], "answer": ""} for q in d["questions"]]})
+    items = client.get("/api/exams", params={"device_id": device}).json()["items"]
+    assert all(x["mode"] != "recite" for x in items)
+    assert len(items) == 1
+
+
+def test_exam_detail_and_delete(client, device):
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 2, "mode": "exam"}).json()
+    eid = d["exam_id"]
+    client.post("/api/exam/submit", json={"exam_id": eid, "device_id": device,
+                                          "answers": [{"seq": q["seq"], "answer": "A"} for q in d["questions"]]})
+    detail = client.get(f"/api/exams/{eid}", params={"device_id": device})
+    assert detail.status_code == 200
+    assert len(detail.json()["items"]) == 2
+    dele = client.delete(f"/api/exams/{eid}", params={"device_id": device})
+    assert dele.json()["ok"] is True
+    assert client.get(f"/api/exams/{eid}", params={"device_id": device}).status_code == 404
+
+
+def test_exam_delete_device_mismatch(client, device):
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 2, "mode": "exam"}).json()
+    assert client.delete(f"/api/exams/{d['exam_id']}", params={"device_id": "other"}).status_code == 403
+
+
+# ---------- 错题本 ----------
+
+def test_wrong_flow(client, device):
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "A"})  # 答错
+    w = client.get("/api/wrong", params={"device_id": device}).json()
+    assert w["total"] == 1
+    assert w["items"][0]["seq"] == 1
+    # 标记掌握
+    client.post("/api/wrong/master", json={"device_id": device, "seq": 1})
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 0
+    # 撤销掌握
+    client.post("/api/wrong/unmaster", json={"device_id": device, "seq": 1})
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 1
+
+
+def test_wrong_clear_and_restore(client, device):
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "A"})
+    cleared = client.post("/api/wrong/clear", json={"device_id": device}).json()
+    assert cleared["cleared"] == 1
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 0
+    restored = client.post("/api/wrong/restore", json={"device_id": device, "seqs": [1]}).json()
+    assert restored["restored"] == 1
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 1
+
+
+# ---------- 记录 / 统计 ----------
+
+def test_records_filter_delete(client, device):
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "C"})
+    client.post("/api/submit", json={"device_id": device, "seq": 2, "answer": "A"})
+    rec = client.get("/api/records", params={"device_id": device, "result": "1"}).json()
+    assert rec["total"] == 1
+    ids = [x["id"] for x in rec["items"]]
+    dele = client.post("/api/records/delete", json={"device_id": device, "ids": ids}).json()
+    assert dele["deleted"] == 1
+
+
+def test_records_clear_scope(client, device):
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "C", "mode": "practice"})
+    d = client.post("/api/exam/create", json={"device_id": device, "count": 2, "mode": "exam"}).json()
+    client.post("/api/exam/submit", json={"exam_id": d["exam_id"], "device_id": device,
+                                          "answers": [{"seq": q["seq"], "answer": ""} for q in d["questions"]]})
+    client.post("/api/records/clear", json={"device_id": device, "scope": "exam"})
+    assert client.get("/api/records", params={"device_id": device, "mode": "exam"}).json()["total"] == 0
+    assert client.get("/api/records", params={"device_id": device, "mode": "practice"}).json()["total"] == 1
+
+
+def test_stats(client, device):
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "C"})
+    s = client.get("/api/stats", params={"device_id": device}).json()
+    assert s["total"] == 1 and s["correct"] == 1 and s["unique"] == 1
+    assert s["rate"] == 100.0
+
+
+# ---------- 设备隔离 ----------
+
+def test_device_isolation(client, device):
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "C"})
+    assert client.get("/api/stats", params={"device_id": "another-device"}).json()["total"] == 0
+    assert client.get("/api/stats", params={"device_id": device}).json()["total"] == 1

@@ -27,8 +27,26 @@ permissions:
   packages: write      # 推 GHCR 镜像
 
 jobs:
+  test:
+    name: 后端 API 自动化测试（发版门禁）
+    # 手动回滚时跳过：避免当前 main 代码测试结果阻断回滚已验证的旧版本
+    if: github.event_name != 'workflow_dispatch' || inputs.rollback_tag == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: 安装测试依赖
+        run: pip install -r backend/requirements-dev.txt
+      - name: 运行 pytest
+        run: cd backend && python -m pytest tests/ -q
+
   build:
     name: 构建 api/web 双镜像并推送 GHCR（版本存档）
+    needs: [test]
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
