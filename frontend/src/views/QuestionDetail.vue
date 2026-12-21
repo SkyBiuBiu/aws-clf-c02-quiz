@@ -69,7 +69,7 @@ import { getDeviceId, apiFetch } from '../device.js'
 
 const route = useRoute()
 const router = useRouter()
-const device = getDeviceId()
+const dev = () => getDeviceId()
 const seq = ref(Number(route.params.seq))
 const maxSeq = ref(719)
 const q = ref(null)
@@ -87,7 +87,7 @@ async function load() {
   result.value = null
   selected.value = []
   try {
-    const r = await apiFetch(`/api/questions/${seq.value}?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/questions/${seq.value}?device_id=${encodeURIComponent(dev())}`)
     if (!r.ok) { q.value = null; return }
     q.value = await r.json()
   } catch (e) {
@@ -134,7 +134,7 @@ async function submitAnswer() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        device_id: device,
+        device_id: dev(),
         seq: seq.value,
         answer: selected.value.join(','),
         mode: 'practice',

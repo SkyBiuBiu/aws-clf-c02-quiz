@@ -19,6 +19,7 @@
           <a-option value="unanswered">未作答</a-option>
           <a-option value="correct">已作答正确</a-option>
           <a-option value="wrong">已作答错误</a-option>
+          <a-option value="mastered">已掌握（错题）</a-option>
         </a-select>
         <a-select v-model="domain" style="width: 250px" @change="reload(1)">
           <a-option value="">全部考试领域</a-option>
@@ -38,6 +39,7 @@
               <span class="badge" :class="q.multi ? 'multi' : 'single'">{{ q.multi ? '多选' : '单选' }}</span>
               <span v-if="q.status === 'correct'" class="dot ok" title="已作答正确">●</span>
               <span v-else-if="q.status === 'wrong'" class="dot bad" title="已作答错误">●</span>
+              <span v-else-if="q.status === 'mastered'" class="dot mastered" title="已标记掌握（不计入当前错题）">●</span>
               <span class="arrow">›</span>
             </router-link>
           </li>

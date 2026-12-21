@@ -95,8 +95,13 @@ def _init_db():
             user_answer TEXT,
             correct_answer TEXT NOT NULL,
             is_correct INTEGER,
+            viewed_explain INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (exam_id, seq)
         )""")
+        # 迁移：旧库 exam_items 可能没有 viewed_explain 列（练习模式「查看解析」单独标记，不计错题）
+        icols = [r["name"] for r in c.execute("PRAGMA table_info(exam_items)")]
+        if "viewed_explain" not in icols:
+            c.execute("ALTER TABLE exam_items ADD COLUMN viewed_explain INTEGER NOT NULL DEFAULT 0")
 
         c.execute("""CREATE TABLE IF NOT EXISTS mastered (
             device_id TEXT NOT NULL,
@@ -106,12 +111,41 @@ def _init_db():
         )""")
 
 
+def _save_answer_record(c, device_id: str, seq: int, user_answer: str, correct_answer: str,
+                        is_correct: int, mode: str, exam_id, created_at: str):
+    """写入/更新一次作答记录（幂等），并维护错题本状态：
+    - 同一试卷同一题重复同步（离线重试、练习逐题落库后交卷对账）只更新原记录，不重复插入；
+    - 答错时清除该题的「已掌握」标记：已掌握/清空后再答错，能重新回到错题本；
+    - 未作答不写入 records（调用方只在有作答时调用）。"""
+    row = None
+    if exam_id:
+        row = c.execute(
+            "SELECT id FROM records WHERE device_id=? AND exam_id=? AND seq=? ORDER BY id DESC LIMIT 1",
+            (device_id, exam_id, seq)).fetchone()
+    if row:
+        c.execute(
+            "UPDATE records SET user_answer=?, correct_answer=?, is_correct=?, mode=? WHERE id=?",
+            (user_answer, correct_answer, is_correct, mode, row["id"]))
+    else:
+        c.execute(
+            "INSERT INTO records(device_id,seq,user_answer,correct_answer,is_correct,mode,exam_id,created_at) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (device_id, seq, user_answer, correct_answer, is_correct, mode, exam_id, created_at))
+    if is_correct == 0:
+        c.execute("DELETE FROM mastered WHERE device_id=? AND seq=?", (device_id, seq))
+
+
 def _last_map(c, device_id: str) -> dict:
     """每道题的最近一次作答结果：{seq: is_correct}"""
     return {r["seq"]: r["is_correct"] for r in c.execute(
         "SELECT seq, is_correct FROM records WHERE device_id=? AND id IN "
         "(SELECT MAX(id) FROM records WHERE device_id=? GROUP BY seq)",
         (device_id, device_id))}
+
+
+def _mastered_set(c, device_id: str) -> set:
+    return {r["seq"] for r in c.execute(
+        "SELECT seq FROM mastered WHERE device_id=?", (device_id,))}
 
 
 _init_db()

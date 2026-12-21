@@ -718,3 +718,16 @@ button:focus:not(:focus-visible), a:focus:not(:focus-visible) { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* ===== 错题本：当前错题 / 已掌握 切换 ===== */
+.wrong-tabs { display: inline-flex; gap: 4px; padding: 3px; margin-bottom: 12px; background: #f2f4f7; border-radius: 9px; }
+.wrong-tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: none; border-radius: 7px;
+  background: transparent; color: #57606a; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wrong-tab.on { background: #fff; color: var(--orange-dark); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.tab-num { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 9px; background: #e6e9ee; color: #57606a; }
+.wrong-tab.on .tab-num { background: #fff0e0; color: var(--orange-dark); }
+.mastered-item .ans-line { margin-bottom: 10px; }
+.dot.mastered { color: #722ed1; }

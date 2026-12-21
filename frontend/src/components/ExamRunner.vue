@@ -206,7 +206,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['done', 'exit'])
 
-const device = getDeviceId()
+const dev = () => getDeviceId()
 const AUTO_NEXT_MS = 600
 
 const exam = computed(() => props.exam)
@@ -384,7 +384,7 @@ async function judgeRemote(seq, answer, allowAuto) {
     const r = await apiFetch('/api/check', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device_id: device, seq, answer }),
+      body: JSON.stringify({ device_id: dev(), seq, answer }),
     })
     if (!r.ok) { Message.error('评分失败，请重试'); return }
     const d = await r.json()
@@ -419,7 +419,7 @@ async function rejudgeRemoteMany(list) {
       const r = await apiFetch('/api/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_id: device, seq: q.seq, answer: answers.value[q.seq] }),
+        body: JSON.stringify({ device_id: dev(), seq: q.seq, answer: answers.value[q.seq] }),
       })
       if (!r.ok) return null
       return [q.seq, await r.json()]
@@ -757,7 +757,7 @@ async function doSubmit() {
     const r = await apiFetch('/api/exam/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ exam_id: exam.value.exam_id, device_id: device, answers: payload }),
+      body: JSON.stringify({ exam_id: exam.value.exam_id, device_id: dev(), answers: payload }),
     })
     if (!r.ok) {
       const e = await r.json().catch(() => ({}))
@@ -797,7 +797,7 @@ async function abandonExit() {
   cancelPending()
   try {
     // 作废本次试卷（连带 exam_items），避免未交卷记录出现在历史考试
-    await apiFetch(`/api/exams/${exam.value.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+    await apiFetch(`/api/exams/${exam.value.exam_id}?device_id=${encodeURIComponent(dev())}`, { method: 'DELETE' })
   } catch (e) { /* 网络异常也照常本地退出 */ }
   clearInterval(timerHandle); timerHandle = null
   clearActive()

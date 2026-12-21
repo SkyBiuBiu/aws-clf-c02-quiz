@@ -323,3 +323,64 @@ def test_db_pool_reuse():
     # 归还后应可复用（池非空），不会报错
     with main._db() as c2:
         assert c2.execute("SELECT 1").fetchone()[0] == 1
+
+
+# ---------- 错题本联动修复（v1.0.22）----------
+
+def test_wrong_reenters_after_mastered_when_wrong_again(client, device):
+    """标记已掌握后再答错，应重新回到错题本（不再被 mastered 永久屏蔽）"""
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "A"})
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 1
+    client.post("/api/wrong/master", json={"device_id": device, "seq": 1})
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 0
+    # 再次答错 → 清除掌握标记并回流
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "B"})
+    w = client.get("/api/wrong", params={"device_id": device}).json()
+    assert w["total"] == 1 and w["items"][0]["seq"] == 1
+    assert client.get("/api/stats", params={"device_id": device}).json()["wrong"] == 1
+
+
+def test_unanswered_not_in_wrong_book(client, device):
+    """整卷提交时未作答题只计 0 分，不写入 records / 不进入错题本"""
+    d = client.post("/api/exam/create", json={
+        "device_id": device, "seqs": [1, 2, 3], "mode": "practice", "scope": "错题重练"}).json()
+    answers = [{"seq": q["seq"], "answer": ""} for q in d["questions"]]
+    r = client.post("/api/exam/submit", json={
+        "exam_id": d["exam_id"], "device_id": device, "answers": answers}).json()
+    assert r["total"] == 3 and r["correct"] == 0
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 0
+    assert client.get("/api/records", params={"device_id": device}).json()["total"] == 0
+
+
+def test_exam_submit_only_answered_enter_wrong_book(client, device):
+    """已答错进入错题本，未作答不进入"""
+    d = client.post("/api/exam/create", json={
+        "device_id": device, "seqs": [1, 2, 3], "mode": "practice", "scope": "错题重练"}).json()
+    answers = [{"seq": 1, "answer": "B"}, {"seq": 2, "answer": ""}, {"seq": 3, "answer": ""}]
+    client.post("/api/exam/submit", json={"exam_id": d["exam_id"], "device_id": device, "answers": answers})
+    recs = client.get("/api/records", params={"device_id": device}).json()
+    assert recs["total"] == 1 and recs["items"][0]["seq"] == 1
+    wrong = client.get("/api/wrong", params={"device_id": device}).json()
+    assert wrong["total"] == 1 and wrong["items"][0]["seq"] == 1
+
+
+def test_mastered_list_and_unmaster(client, device):
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "A"})
+    client.post("/api/wrong/master", json={"device_id": device, "seq": 1})
+    m = client.get("/api/wrong/mastered", params={"device_id": device}).json()
+    assert m["total"] == 1 and m["items"][0]["seq"] == 1
+    assert m["items"][0]["correct_answer"] == "C"
+    client.post("/api/wrong/unmaster", json={"device_id": device, "seq": 1})
+    assert client.get("/api/wrong/mastered", params={"device_id": device}).json()["total"] == 0
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 1
+
+
+def test_questions_status_mastered_consistent(client, device):
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "A"})
+    q = client.get("/api/questions", params={"device_id": device, "status": "wrong", "size": 200}).json()
+    assert any(x["seq"] == 1 for x in q["items"])
+    client.post("/api/wrong/master", json={"device_id": device, "seq": 1})
+    q = client.get("/api/questions", params={"device_id": device, "status": "wrong", "size": 200}).json()
+    assert all(x["seq"] != 1 for x in q["items"])
+    m = client.get("/api/questions", params={"device_id": device, "status": "mastered", "size": 200}).json()
+    assert [x["seq"] for x in m["items"]] == [1]
