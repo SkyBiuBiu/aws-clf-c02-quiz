@@ -138,14 +138,20 @@ api (FastAPI:8000) → SQLite 数据卷（/app/data/quiz.db）
 
 ```
 aws-clf-c02-quiz/
+├── CHANGELOG.md              # 题库/版本变更记录
 ├── backend/                  # FastAPI 后端
-│   ├── main.py               # API 入口与路由
+│   ├── main.py               # FastAPI 应用装配入口
+│   ├── config.py             # 常量、题库加载与题目序列化
+│   ├── db.py                 # SQLite 连接池、建表迁移与查询辅助
+│   ├── models.py             # 请求体 Pydantic 模型
+│   ├── routers/              # 按模块拆分的路由（questions/exams/wrong/records/meta）
+│   ├── tests/                # pytest 自动化测试（CI 门禁）
 │   ├── questions.json        # 719 题题库（唯一数据源）
 │   ├── tag_domains.py        # 四大考域关键词加权打标规则
-│   ├── requirements.txt      # Python 依赖
+│   ├── requirements.txt      # Python 运行时依赖
+│   ├── requirements-dev.txt  # 测试依赖
 │   ├── static/index.html     # 后端静态兜底页
 │   └── tools/                # 题库维护与校验脚本
-│       ├── CHANGES.md        # 题库/版本变更记录
 │       ├── aws_terms.py      # AWS 术语表
 │       ├── term_fixes.py     # 术语校订规则
 │       ├── fix_questions.py  # 题库文本修正（入口）
@@ -304,7 +310,7 @@ uvicorn main:app --host 127.0.0.1 --port 8000
 
 ## 贡献与许可
 
-- **贡献**：欢迎通过 Issue 反馈题目错误、术语问题或功能建议；代码改动请提交 Pull Request，并说明改动动机与影响范围。题库文本、术语与解析风格的修改，建议同步更新 `backend/tools/` 下对应脚本与 `CHANGES.md`，保证可复现。
+- **贡献**：欢迎通过 Issue 反馈题目错误、术语问题或功能建议；代码改动请提交 Pull Request，并说明改动动机与影响范围。题库文本、术语与解析风格的修改，建议同步更新 `backend/tools/` 下对应脚本与根目录 `CHANGELOG.md`，保证可复现。后端改动需通过 `pytest` 自动化测试后再提交。
 - **许可**：当前仓库**尚未提供 LICENSE 文件**，未明确开源许可证。在未补充许可声明前，请以仓库所有者的说明为准；如需开源，可在仓库根目录添加 LICENSE（如 MIT、Apache-2.0）后再据此使用与分发。
 - **免责声明**：题库内容用于个人学习与备考参考，AWS 及相关标识为 Amazon Web Services 的商标，本项目与 AWS 官方无关联。
 
