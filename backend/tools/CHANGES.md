@@ -174,3 +174,10 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
 - 修正轻扫（flick）判定 bug：原 `vx > 0.35` 为正数判断，向左滑（切下一题）时速度为负导致轻扫永远不触发；改为 `Math.abs(vx) > 0.35`。切题阈值由 60px 降为 45px，并支持快速轻扫（位移 >16px 且速度 >0.35px/ms）；抬起判定向左/向右均生效。
 - 缩短切题动画节奏（滑出 160ms + 滑入 200ms，过渡 .18s），更跟手。
 - 验证：前端 `vite build` 通过；滑动判定逻辑单元测试 5/5 通过（选项上滑动切题、轻点仍可选中、负速度轻扫切题、纯纵向不切题、首题右滑不越界）；浏览器实测确认在选项区域按住滑动可正常切题。未涉及后端接口、数据库与题库数据。
+
+## 十三、v1.0.18 移动端滑动改用 Touch Events（真机切题修复）
+
+- 背景：v1.0.17 上线后真机仍反馈「移动端做题界面左右滑动无法切题」。根因是移动端 Pointer Events 与 `touch-action: pan-y` 组合时，浏览器一旦把触摸判定为滚动手势就停止派发 `pointermove` 并触发 `pointercancel`，而 `pointermove` 中的 `preventDefault()` 无法阻止已开始的滚动，导致滑动手势被浏览器抢占、无法切题。
+- `frontend/src/components/ExamRunner.vue`：移动端改用 Touch Events（`touchstart/touchmove/touchend/touchcancel`），在 `touchmove` 判定为横向滑动后主动 `e.preventDefault()` 抢占手势，保证切题不被浏览器滚动取消；Pointer Events 仅保留给桌面鼠标（`pointerType === 'mouse'`），避免 touch 与 pointer 双入口重复触发。
+- 将原滑动逻辑抽为共用状态机（`dragStart/dragMove/dragEnd/dragCancel`），Touch 与 Pointer 两套入口共用，判定阈值与动画节奏不变（45px / 轻扫 0.35px·ms / .18s）。仅改动移动端手势接入方式，桌面端行为与 PC 布局不变。
+- 验证：前端 `vite build` 通过；浏览器合成 TouchEvent 驱动状态机 7/7 通过（选项上滑动切题、滑动不误选、轻点仍可选中、负速度轻扫切题、纵向不切题且不抢占 preventDefault、首题右滑不越界）。未涉及后端接口、数据库与题库数据。

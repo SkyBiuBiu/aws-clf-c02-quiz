@@ -37,6 +37,8 @@
       <!-- 右侧题面：移动端整屏卡片，左右滑动切题 -->
       <div class="q-col">
         <div class="deck-view" ref="deckView"
+             @touchstart="onDeckTouchStart" @touchmove="onDeckTouchMove"
+             @touchend="onDeckTouchEnd" @touchcancel="onDeckTouchCancel"
              @pointerdown="onDeckDown" @pointermove="onDeckMove"
              @pointerup="onDeckUp" @pointercancel="onDeckCancel"
              @click.capture="onDeckClickCapture">
@@ -451,28 +453,25 @@ function onAutoNextChange(v) {
   if (!v) cancelPending()
 }
 
-// ===== 题卡左右滑动（移动端）=====
-// 说明：选项按钮本身占据卡片大部分面积，因此按下时不排除按钮，
-// 先记录起点；只有判定为「横向滑动」后才捕获指针并抑制点击。
-// 纯点击（未滑动）不设置捕获，click 仍正常命中选项按钮。
-function onDeckDown(e) {
-  if (deckAnimating.value || exitOpen.value || submitting.value) return
-  if (e.button !== undefined && e.button !== 0) return   // 只响应主键/单指
-  deckDrag = {
-    x: e.clientX, y: e.clientY, lastX: e.clientX,
-    dx: 0, active: false, id: e.pointerId, t0: performance.now(), vx: 0,
-  }
+// ===== 题卡左右滑动 =====
+// 移动端用 Touch Events（touchmove 内主动 preventDefault 抢占手势，避免被浏览器滚动取消）；
+// 桌面端用 Pointer Events 且仅处理鼠标（pointerType==='mouse'），避免 touch 与 pointer 重复触发。
+// 两套入口共用同一套「起点→判定→位移→抬手」状态机。
+function dragStart(x, y) {
+  if (deckAnimating.value || exitOpen.value || submitting.value) return false
+  deckDrag = { x, y, lastX: x, dx: 0, active: false, t0: performance.now(), vx: 0 }
+  return true
 }
-function onDeckMove(e) {
-  if (!deckDrag || e.pointerId !== deckDrag.id) return
-  const dx = e.clientX - deckDrag.x
-  const dy = e.clientY - deckDrag.y
+// 返回 true 表示本次为有效横向滑动（调用方据此 preventDefault）
+function dragMove(x, y) {
+  if (!deckDrag) return false
+  const dx = x - deckDrag.x
+  const dy = y - deckDrag.y
   const now = performance.now()
   const dt = now - deckDrag.t0
-  // 记录最近一段的水平速度（px/ms），用于轻扫（flick）判定
   if (dt > 0) {
-    deckDrag.vx = (e.clientX - deckDrag.lastX) / dt
-    deckDrag.lastX = e.clientX
+    deckDrag.vx = (x - deckDrag.lastX) / dt
+    deckDrag.lastX = x
     deckDrag.t0 = now
   }
   deckDrag.dx = dx
@@ -480,20 +479,16 @@ function onDeckMove(e) {
     deckDrag.active = true
     deckDragging.value = true
     hintVisible.value = false
-    // 判定为滑动后再捕获指针，保证后续 move/up 不丢失；纯点击不捕获，避免点击失效
-    if (deckView.value?.setPointerCapture) {
-      try { deckView.value.setPointerCapture(e.pointerId) } catch (_) { /* 忽略捕获失败 */ }
-    }
   }
-  if (!deckDrag.active) return
-  e.preventDefault()
+  if (!deckDrag.active) return false
   let d = dx
   // 首题右滑 / 末题左滑：阻尼回弹
   if ((idx.value === 0 && d > 0) || (idx.value === exam.value.total - 1 && d < 0)) d *= 0.35
   deckShift.value = d
+  return true
 }
-function onDeckUp(e) {
-  if (!deckDrag || (e && e.pointerId !== deckDrag.id)) return
+function dragEnd() {
+  if (!deckDrag) return
   const { dx, active, vx } = deckDrag
   deckDrag = null
   if (!active) return
@@ -502,20 +497,56 @@ function onDeckUp(e) {
   window.setTimeout(() => { suppressDeckClick = false }, 0)
   const dir = dx < 0 ? 1 : -1
   const canGo = dir > 0 ? idx.value < exam.value.total - 1 : idx.value > 0
-  // 位移阈值降到 45px；快速轻扫（速度 > 0.35px/ms 且位移 > 16px）也可切题
   const far = Math.abs(dx) > 45
   const flick = Math.abs(vx) > 0.35 && Math.abs(dx) > 16
   if (canGo && (far || flick)) swipeTo(dir)
   else springBack()
 }
-function onDeckCancel(e) {
-  if (!deckDrag || (e && e.pointerId !== deckDrag.id)) return
+function dragCancel() {
+  if (!deckDrag) return
   deckDrag = null
   if (deckDragging.value) {
     suppressDeckClick = true
     window.setTimeout(() => { suppressDeckClick = false }, 0)
     springBack()
   }
+}
+
+// ---- 移动端：Touch Events ----
+function onDeckTouchStart(e) {
+  if (e.touches.length !== 1) return
+  const t = e.touches[0]
+  dragStart(t.clientX, t.clientY)
+}
+function onDeckTouchMove(e) {
+  if (!deckDrag || e.touches.length !== 1) return
+  const t = e.touches[0]
+  const moved = dragMove(t.clientX, t.clientY)
+  // 关键：判定为横向滑动后主动阻止浏览器滚动，保证 touchmove 不被取消
+  if (moved && e.cancelable) e.preventDefault()
+}
+function onDeckTouchEnd() { dragEnd() }
+function onDeckTouchCancel() { dragCancel() }
+
+// ---- 桌面端：Pointer Events（仅鼠标）----
+function onDeckDown(e) {
+  if (e.pointerType && e.pointerType !== 'mouse') return
+  if (e.button !== undefined && e.button !== 0) return
+  if (dragStart(e.clientX, e.clientY) && deckView.value?.setPointerCapture) {
+    try { deckView.value.setPointerCapture(e.pointerId) } catch (_) { /* 忽略捕获失败 */ }
+  }
+}
+function onDeckMove(e) {
+  if (e.pointerType && e.pointerType !== 'mouse') return
+  if (dragMove(e.clientX, e.clientY) && e.cancelable) e.preventDefault()
+}
+function onDeckUp(e) {
+  if (e.pointerType && e.pointerType !== 'mouse') return
+  dragEnd()
+}
+function onDeckCancel(e) {
+  if (e.pointerType && e.pointerType !== 'mouse') return
+  dragCancel()
 }
 // 捕获阶段拦截「滑动松手」产生的 click，避免误选选项
 function onDeckClickCapture(e) {
