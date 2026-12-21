@@ -193,3 +193,15 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
 - **移除 PC 端滑动切题（需求）**：模板移除 `@pointerdown/@pointermove/@pointerup/@pointercancel` 绑定，删除 `onDeckDown/onDeckMove/onDeckUp/onDeckCancel` 四个指针函数（原仅响应 `pointerType === 'mouse'` 的桌面拖拽）。现仅保留移动端 Touch Events 滑动；PC 端仍可用「上一题/下一题」按钮、键盘 ← →、答题卡跳转。`@click.capture` 拦截保留，防止滑动松手误选选项。
 - 未涉及后端接口、数据库与题库数据。
 - 验证：前端 `vite build` 通过；弹簧逻辑单元测试 10/10 通过（快扫左滑切题、完全移出后才切题、动画结束归位、总时长 0.47s、慢拖过阈值也切题、未过阈值回弹、首题右滑不越界、快扫滑出快于慢拖）；CSS 无 `.q-panel` transition 冲突。
+
+## 十五、v1.0.20 工程化加固（测试门禁 / 后端模块化 / 匿名凭证 / a11y / PWA）
+
+- **自动化测试与 CI 门禁**：新增 `backend/tests/`（pytest + FastAPI TestClient，隔离临时数据库），覆盖题目/提交判分/组卷交卷/错题本/记录/统计/设备隔离/凭证鉴权共 35 项；`deploy.yml` 新增 `test` job 作为 `build` 的前置门禁（手动回滚时跳过）；新增 `backend/requirements-dev.txt`。
+- **后端模块化拆分**：原 700+ 行 `main.py` 拆分为 `config.py`（常量/题库/序列化）、`db.py`（连接池/建表迁移/查询辅助）、`models.py`（Pydantic 模型）、`routers/`（questions/exams/wrong/records/meta/device 路由）与精简装配入口 `main.py`。
+- **DB 连接池**：`db.py` 以有界队列复用 SQLite 连接（`check_same_thread=False`），上下文管理器负责提交/回滚与归还，池满关闭避免泄漏。
+- **health 深度检查**：`/health` 增加数据库可读性与题库非空检查，返回 `version`/`database`/`questions`，异常时返回 503。
+- **匿名设备凭证**：新增 `security.py`（HMAC 签名，密钥取 `DEVICE_SECRET` 或持久化于数据目录 `.device_secret`）与 `POST /api/device/claim`（签发 HttpOnly + SameSite=Lax Cookie，认领 localStorage 老 `device_id` 兼容老数据）；`main.py` 新增 ASGI 中间件校验 Cookie 与请求内 `device_id` 一致性（伪造/缺失 401，越权 403）；前端 `device.js` 新增 `ensureDeviceClaimed` 与 `apiFetch`（401 自动重新认领重试），全部页面请求统一走 `apiFetch`。
+- **可访问性**：新增 `:focus-visible` 焦点样式、跳到主要内容链接、导航/选项/答题卡/解析等 ARIA 属性与 `aria-expanded`/`aria-pressed`，支持 `prefers-reduced-motion`。
+- **PWA**：新增 `manifest.json`、图标、`sw.js`（应用壳与静态资源缓存、API 永不缓存、导航网络优先回退），`main.js` 注册 Service Worker，`index.html` 增加 manifest/theme-color 等；nginx 对 `/sw.js` 与 `/manifest.json` 设置不缓存。
+- **文档**：`backend/tools/CHANGES.md` 归位为根目录 `CHANGELOG.md`；README 同步目录结构、测试方式、API 与 CI 说明。
+- 分支流程：`feature/backend-tests-ci` → `feature/backend-hardening` → `feature/device-auth` → `feature/frontend-a11y-pwa` → `docs/changelog-v1.0.20` 逐个合并回 main 后统一打 tag 发布。
