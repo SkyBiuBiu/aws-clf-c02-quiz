@@ -8,7 +8,7 @@ from config import (
     APP_VERSION, QUESTIONS, QMAP, DOMAIN_NAMES,
     _norm, _question_public, _question_with_answer,
 )
-from db import _db, _now, _last_map
+from db import _db, _now, _last_map, _save_answer_record
 from models import (
     SubmitIn, ExamCreateIn, ExamSubmitIn, DeviceIn,
     RecordIdsIn, WrongClearIn, WrongRestoreIn, RecordsClearIn,
@@ -157,11 +157,15 @@ def exam_submit(inp: ExamSubmitIn):
             c.execute(
                 "UPDATE exam_items SET user_answer=?,is_correct=? WHERE exam_id=? AND seq=?",
                 (user, ok, inp.exam_id, seq))
-            # 每道题作答也进 records（带 exam_id，删考试时可连带清理），错题本/统计统一
-            c.execute(
-                "INSERT INTO records(device_id,seq,user_answer,correct_answer,is_correct,mode,exam_id,created_at) "
-                "VALUES(?,?,?,?,?,?,?,?)",
-                (inp.device_id, seq, user, correct, ok, rec_mode, inp.exam_id, submitted_at))
+            if user:
+                # 已作答题写入 records（同卷同题幂等），答错同步清除「已掌握」使其回到错题本
+                _save_answer_record(c, inp.device_id, seq, user, correct, ok,
+                                    rec_mode, inp.exam_id, submitted_at)
+            else:
+                # 未作答：仅计 0 分，不写入 records、不进入错题本；清理可能存在的旧同步记录
+                c.execute(
+                    "DELETE FROM records WHERE device_id=? AND exam_id=? AND seq=?",
+                    (inp.device_id, inp.exam_id, seq))
             q = QMAP.get(seq, {})
             results.append({
                 "seq": seq, "user_answer": user, "correct_answer": correct,

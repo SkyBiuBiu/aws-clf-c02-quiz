@@ -37,14 +37,45 @@ export function ensureDeviceClaimed(force = false) {
   return claimPromise
 }
 
-// 统一 API 请求：自动携带同源 Cookie；401（凭证缺失/失效）时重新认领并重试一次
+// 用最新的 device_id 重写请求中的 device_id（URL 查询参数与 JSON 请求体），
+// 兼容认领时服务端规范化/轮换 ID 导致页面持有的旧快照触发 403 的情况
+function rebuildWithCurrentDevice(input, init, did) {
+  let changed = false
+  let url = input
+  let body = init && init.body
+  if (typeof input === 'string' && input.includes('device_id=')) {
+    const m = input.match(/([?&]device_id=)([^&]*)/)
+    if (m && decodeURIComponent(m[2] || '') !== did) {
+      url = input.replace(m[0], m[1] + encodeURIComponent(did))
+      changed = true
+    }
+  }
+  if (typeof body === 'string') {
+    try {
+      const d = JSON.parse(body)
+      if (d && typeof d === 'object' && typeof d.device_id === 'string' && d.device_id !== did) {
+        body = JSON.stringify({ ...d, device_id: did })
+        changed = true
+      }
+    } catch (_) { /* 非 JSON 请求体保持原样 */ }
+  }
+  if (!changed) return null
+  return { input: url, init: { ...init, body } }
+}
+
+// 统一 API 请求：自动携带同源 Cookie；
+// 401（凭证缺失/失效）重新认领并重试一次；403 且本地设备 ID 已更新则按新 ID 重试一次
 export async function apiFetch(input, init) {
   await ensureDeviceClaimed()
   const opts = { credentials: 'same-origin', ...(init || {}) }
   let r = await fetch(input, opts)
   if (r.status === 401) {
     await ensureDeviceClaimed(true)
-    r = await fetch(input, opts)
+    const next = rebuildWithCurrentDevice(input, opts, getDeviceId())
+    r = await fetch(next ? next.input : input, next ? next.init : opts)
+  } else if (r.status === 403) {
+    const next = rebuildWithCurrentDevice(input, opts, getDeviceId())
+    if (next) r = await fetch(next.input, next.init)
   }
   return r
 }

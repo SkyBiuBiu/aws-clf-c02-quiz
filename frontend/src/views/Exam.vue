@@ -252,7 +252,7 @@ import { loadActive, clearActive } from '../session.js'
 import { homeRequest } from '../homeSignal.js'
 
 const router = useRouter()
-const device = getDeviceId()
+const dev = () => getDeviceId()
 
 // CLF-C02 四大考域官方计分权重（AWS Certified Cloud Practitioner Exam Guide）
 const EXAM_DOMAINS = [
@@ -347,7 +347,7 @@ function errText(e, fallback) {
 async function loadHistory(p = historyPage.value) {
   p = Math.max(1, p)
   try {
-    const r = await apiFetch(`/api/exams?device_id=${encodeURIComponent(device)}&size=${historySize}&page=${p}`)
+    const r = await apiFetch(`/api/exams?device_id=${encodeURIComponent(dev())}&size=${historySize}&page=${p}`)
     if (!r.ok) throw new Error('bad status')
     const d = await r.json()
     history.value = d.items || []
@@ -363,7 +363,7 @@ async function loadHistory(p = historyPage.value) {
 }
 async function refreshStats() {
   try {
-    const r = await apiFetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/stats?device_id=${encodeURIComponent(dev())}`)
     if (r.ok) stats.value = await r.json()
   } catch (e) { /* 统计加载失败不阻塞页面 */ }
 }
@@ -379,7 +379,7 @@ async function resumeExam() {
   if (!a) { resume.value = null; return }
   starting.value = true
   try {
-    const r = await apiFetch(`/api/exam/${a.exam_id}/paper?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/exam/${a.exam_id}/paper?device_id=${encodeURIComponent(dev())}`)
     if (!r.ok) {
       clearActive(); resume.value = null
       Message.warning('该试卷已失效或已提交，无法继续')
@@ -412,7 +412,7 @@ function discardResume() {
       const a = loadActive()
       if (a) {
         try {
-          await apiFetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+          await apiFetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(dev())}`, { method: 'DELETE' })
         } catch (e) { /* 忽略网络异常，本地标记照常清除 */ }
       }
       clearActive(); resume.value = null
@@ -458,7 +458,7 @@ function startExam(fromConfirm = false) {
         const a = loadActive()
         if (a) {
           try {
-            await apiFetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+            await apiFetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(dev())}`, { method: 'DELETE' })
           } catch (e) { /* 忽略网络异常 */ }
           clearActive()
         }
@@ -485,7 +485,7 @@ async function doStart() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        device_id: device, count: Math.round(raw),
+        device_id: dev(), count: Math.round(raw),
         domain: cfg.value.domain,
         mode: cfg.value.mode,
         limit_min: recite ? 0 : Math.round(min),
@@ -545,7 +545,7 @@ function backToSetup() {
 // ===== 历史考试 =====
 async function viewHistory(examId) {
   try {
-    const r = await apiFetch(`/api/exams/${examId}?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/exams/${examId}?device_id=${encodeURIComponent(dev())}`)
     if (!r.ok) {
       const e = await r.json().catch(() => ({}))
       Message.error(errText(e, '加载成绩单失败'))
@@ -581,7 +581,7 @@ function delHistory(e) {
     okButtonProps: { status: 'danger' },
     onOk: async () => {
       try {
-        const r = await apiFetch(`/api/exams/${e.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+        const r = await apiFetch(`/api/exams/${e.exam_id}?device_id=${encodeURIComponent(dev())}`, { method: 'DELETE' })
         if (!r.ok) { Message.error('删除失败，请重试'); return }
         Message.success('已删除该次考试记录')
         const nextPage = history.value.length === 1 && historyPage.value > 1 ? historyPage.value - 1 : historyPage.value
@@ -605,7 +605,7 @@ function clearHistory() {
         const r = await apiFetch('/api/exams/clear', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ device_id: device }),
+          body: JSON.stringify({ device_id: dev() }),
         })
         if (!r.ok) { Message.error('清空失败，请重试'); return }
         Message.success('已清空历史考试')
@@ -639,7 +639,27 @@ watch(homeRequest, () => {
   }
 })
 
+function consumeHandoff() {
+  // 错题本「重练当前页错题」交接：同步消费预组卷，立即进入答题（不等待元数据加载）
+  const cached = sessionStorage.getItem('aws_quiz_exam')
+  if (!cached) return
+  sessionStorage.removeItem('aws_quiz_exam')
+  try {
+    exam.value = JSON.parse(cached)
+    resumeAnswers.value = {}
+    resumeIdx.value = 0
+    resumeMarked.value = {}
+    resumeViewed.value = {}
+    runnerKey.value++
+    result.value = null
+    resultFromHistory.value = false
+    phase.value = 'doing'
+    resume.value = null
+  } catch (e) { /* 损坏的交接数据忽略，停留在首页 */ }
+}
+
 onMounted(async () => {
+  consumeHandoff()
   checkResume()
   refreshStats()
   loadHistory(1)
@@ -651,20 +671,5 @@ onMounted(async () => {
     meta.value = m
     domains.value = d
   } catch (e) { /* ignore */ }
-  // 错题本「重练」入口：从 sessionStorage 取预组卷，直接进入答题
-  const cached = sessionStorage.getItem('aws_quiz_exam')
-  if (cached) {
-    sessionStorage.removeItem('aws_quiz_exam')
-    try {
-      exam.value = JSON.parse(cached)
-      resumeAnswers.value = {}
-      resumeIdx.value = 0
-      resumeMarked.value = {}
-      resumeViewed.value = {}
-      runnerKey.value++
-      phase.value = 'doing'
-      resume.value = null
-    } catch (e) { /* ignore */ }
-  }
 })
 </script>

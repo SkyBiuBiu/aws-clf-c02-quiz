@@ -8,7 +8,7 @@ from config import (
     APP_VERSION, QUESTIONS, QMAP, DOMAIN_NAMES,
     _norm, _question_public, _question_with_answer,
 )
-from db import _db, _now, _last_map
+from db import _db, _now, _last_map, _mastered_set
 from models import (
     SubmitIn, ExamCreateIn, ExamSubmitIn, DeviceIn,
     RecordIdsIn, WrongClearIn, WrongRestoreIn, RecordsClearIn,
@@ -50,6 +50,31 @@ def wrong(device_id: str, page: int = 1, size: int = 50, domain: str = ""):
                 "user_answer": r["user_answer"], "correct_answer": r["correct_answer"],
                 "wrong_cnt": r["wrong_cnt"], "last_wrong_at": r["created_at"],
             })
+    return {"total": total, "page": page, "size": size, "items": items}
+
+
+@router.get("/api/wrong/mastered")
+def wrong_mastered(device_id: str, page: int = 1, size: int = 20, domain: str = ""):
+    """已掌握列表：支持查看与取消掌握（取消后重新纳入错题本）"""
+    page = max(1, page); size = min(100, max(1, size))
+    with _db() as c:
+        rows = c.execute(
+            "SELECT seq, created_at FROM mastered WHERE device_id=? ORDER BY created_at DESC, seq",
+            (device_id,)).fetchall()
+    filtered = [r for r in rows
+                if not domain or QMAP.get(r["seq"], {}).get("domain", "D3") == domain]
+    total = len(filtered)
+    sliced = filtered[(page - 1) * size: page * size]
+    items = []
+    for r in sliced:
+        q = QMAP.get(r["seq"], {})
+        items.append({
+            "seq": r["seq"], "stem": q.get("stem", ""),
+            "domain": q.get("domain", "D3"),
+            "multi": len(q.get("answer", "")) > 1,
+            "correct_answer": _norm(q.get("answer", "")),
+            "mastered_at": r["created_at"],
+        })
     return {"total": total, "page": page, "size": size, "items": items}
 
 

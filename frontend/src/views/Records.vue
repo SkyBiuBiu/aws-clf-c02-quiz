@@ -86,7 +86,7 @@ import { ref, computed, onMounted } from 'vue'
 import { Modal, Message } from '@arco-design/web-vue'
 import { getDeviceId, apiFetch } from '../device.js'
 
-const device = getDeviceId()
+const dev = () => getDeviceId()
 const stats = ref({})
 const items = ref([])
 const total = ref(0)
@@ -110,7 +110,7 @@ async function load(p) {
   loading.value = true
   selectedIds.value = []
   try {
-    const qs = new URLSearchParams({ device_id: device, page: p, size })
+    const qs = new URLSearchParams({ device_id: dev(), page: p, size })
     if (filterMode.value) qs.set('mode', filterMode.value)
     if (filterResult.value) qs.set('result', filterResult.value)
     const r = await apiFetch('/api/records?' + qs)
@@ -131,7 +131,7 @@ function reload(p) { load(p) }
 
 async function refreshStats() {
   try {
-    const r = await apiFetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/stats?device_id=${encodeURIComponent(dev())}`)
     if (r.ok) stats.value = await r.json()
   } catch (e) { /* ignore */ }
 }
@@ -150,7 +150,7 @@ async function doDelete(ids) {
     const r = await apiFetch('/api/records/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device_id: device, ids }),
+      body: JSON.stringify({ device_id: dev(), ids }),
     })
     if (!r.ok) { Message.error('删除失败，请重试'); return }
     const d = await r.json()
@@ -188,7 +188,7 @@ async function clearRecords() {
   let counts = { all: 0, exam: 0, practice: 0 }
   try {
     const one = async (mode) => {
-      const qs = new URLSearchParams({ device_id: device, page: 1, size: 1 })
+      const qs = new URLSearchParams({ device_id: dev(), page: 1, size: 1 })
       if (mode) qs.set('mode', mode)
       const r = await apiFetch('/api/records?' + qs)
       return r.ok ? ((await r.json()).total || 0) : 0
@@ -225,7 +225,7 @@ async function clearRecords() {
         const r = await apiFetch('/api/records/clear', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ device_id: device, scope }),
+          body: JSON.stringify({ device_id: dev(), scope }),
         })
         if (!r.ok) { Message.error('清空失败，请重试'); return }
         const d = await r.json()

@@ -8,7 +8,7 @@ from config import (
     APP_VERSION, QUESTIONS, QMAP, DOMAIN_NAMES,
     _norm, _question_public, _question_with_answer,
 )
-from db import _db, _now, _last_map
+from db import _db, _now, _last_map, _mastered_set, _save_answer_record
 from models import (
     SubmitIn, ExamCreateIn, ExamSubmitIn, DeviceIn,
     RecordIdsIn, WrongClearIn, WrongRestoreIn, RecordsClearIn,
@@ -23,9 +23,11 @@ def list_questions(page: int = 1, size: int = 20, keyword: str = "",
     """题目列表：分页 / 关键词 / 答题状态 / 考域筛选"""
     page = max(1, page); size = min(200, max(1, size))
     answered = {}
+    mastered = set()
     if device_id:
         with _db() as c:
             answered = _last_map(c, device_id)
+            mastered = _mastered_set(c, device_id)
     kw = keyword.strip().lower()
     result = []
     for q in QUESTIONS:
@@ -34,14 +36,16 @@ def list_questions(page: int = 1, size: int = 20, keyword: str = "",
         if domain and q.get("domain") != domain:
             continue
         st = answered.get(q["seq"])
-        if status == "correct" and st != 1: continue
-        if status == "wrong" and st != 0: continue
-        if status == "unanswered" and st is not None: continue
+        # 与错题本/统计统一口径：最近答错但已标记「已掌握」的不算当前错题
+        qstatus = ("unanswered" if st is None
+                   else ("correct" if st == 1 else ("mastered" if q["seq"] in mastered else "wrong")))
+        if status and qstatus != status:
+            continue
         result.append({
             "seq": q["seq"], "stem": q["stem"], "domain": q.get("domain", "D3"),
             "multi": len(q["answer"]) > 1,
             "option_count": len(q["options"]),
-            "status": "correct" if st == 1 else ("wrong" if st == 0 else "unanswered"),
+            "status": qstatus,
         })
     total = len(result)
     start = (page - 1) * size
@@ -78,10 +82,7 @@ def submit(inp: SubmitIn):
     correct = _norm(q["answer"])
     ok = 1 if user == correct else 0
     with _db() as c:
-        c.execute(
-            "INSERT INTO records(device_id,seq,user_answer,correct_answer,is_correct,mode,created_at) "
-            "VALUES(?,?,?,?,?,?,?)",
-            (inp.device_id, inp.seq, user, correct, ok, inp.mode, _now()))
+        _save_answer_record(c, inp.device_id, inp.seq, user, correct, ok, inp.mode, None, _now())
     return {"correct": bool(ok), "user_answer": user, "correct_answer": correct,
             "explain": q["explain"]}
 
