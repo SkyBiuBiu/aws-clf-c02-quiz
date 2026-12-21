@@ -1,0 +1,289 @@
+{
+  "meta": {
+    "label": "write",
+    "url": "http://127.0.0.1:80",
+    "scenario": "write",
+    "stages": [
+      5,
+      10,
+      20,
+      40,
+      80,
+      160
+    ],
+    "duration": 8.0,
+    "timeout": 5.0,
+    "think_ms": 0.0,
+    "max_error_rate": 0.05,
+    "max_p95_ms": 2000.0,
+    "abort_error_rate": 0.5,
+    "abort_p95_ms": 0.0,
+    "keep_data": false,
+    "started_at": "2026-12-21T10:36:23Z",
+    "finished_at": "2026-12-21T10:37:17Z",
+    "client": {
+      "python": "3.9.16",
+      "os": "Linux-5.14.0-284.11.1.el9_2.x86_64-x86_64-with-glibc2.34"
+    },
+    "questions": 719,
+    "static_assets": []
+  },
+  "stages": [
+    {
+      "stage": 1,
+      "concurrency": 5,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.09,
+      "requests": 1901,
+      "rps": 235.05,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 675628,
+      "throughput_mb_s": 0.08,
+      "p50_ms": 7.2,
+      "p90_ms": 32.8,
+      "p95_ms": 67.5,
+      "p99_ms": 268.4,
+      "max_ms": 1354.7,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849383695,
+      "ended_at": 1797849391783,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/submit",
+          "count": 1901,
+          "rps": 235.05,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 7.2,
+          "p95_ms": 67.5,
+          "p99_ms": 268.4,
+          "max_ms": 1354.7,
+          "status": {
+            "200": 1901
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 2,
+      "concurrency": 10,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.45,
+      "requests": 2016,
+      "rps": 238.64,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 715049,
+      "throughput_mb_s": 0.08,
+      "p50_ms": 7.7,
+      "p90_ms": 61.4,
+      "p95_ms": 132.1,
+      "p99_ms": 771.4,
+      "max_ms": 2052.2,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849391813,
+      "ended_at": 1797849400261,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/submit",
+          "count": 2016,
+          "rps": 238.64,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 7.7,
+          "p95_ms": 132.1,
+          "p99_ms": 771.4,
+          "max_ms": 2052.2,
+          "status": {
+            "200": 2016
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 3,
+      "concurrency": 20,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.36,
+      "requests": 2133,
+      "rps": 255.07,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 756887,
+      "throughput_mb_s": 0.09,
+      "p50_ms": 7.6,
+      "p90_ms": 113.2,
+      "p95_ms": 371.3,
+      "p99_ms": 1548.4,
+      "max_ms": 2986.7,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849400300,
+      "ended_at": 1797849408663,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/submit",
+          "count": 2133,
+          "rps": 255.07,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 7.6,
+          "p95_ms": 371.3,
+          "p99_ms": 1548.4,
+          "max_ms": 2986.7,
+          "status": {
+            "200": 2133
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 4,
+      "concurrency": 40,
+      "duration_sec": 8.0,
+      "elapsed_sec": 9.33,
+      "requests": 2167,
+      "rps": 232.35,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 768571,
+      "throughput_mb_s": 0.08,
+      "p50_ms": 9.3,
+      "p90_ms": 272.2,
+      "p95_ms": 944.1,
+      "p99_ms": 2487.7,
+      "max_ms": 4583.8,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849408738,
+      "ended_at": 1797849418064,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/submit",
+          "count": 2167,
+          "rps": 232.35,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 9.3,
+          "p95_ms": 944.1,
+          "p99_ms": 2487.7,
+          "max_ms": 4583.8,
+          "status": {
+            "200": 2167
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 5,
+      "concurrency": 80,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.82,
+      "requests": 2062,
+      "rps": 233.9,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 734977,
+      "throughput_mb_s": 0.08,
+      "p50_ms": 180.4,
+      "p90_ms": 533.4,
+      "p95_ms": 1204.7,
+      "p99_ms": 2800.0,
+      "max_ms": 4421.6,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849418205,
+      "ended_at": 1797849427021,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/submit",
+          "count": 2062,
+          "rps": 233.9,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 180.4,
+          "p95_ms": 1204.7,
+          "p99_ms": 2800.0,
+          "max_ms": 4421.6,
+          "status": {
+            "200": 2062
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 6,
+      "concurrency": 160,
+      "duration_sec": 8.0,
+      "elapsed_sec": 9.2,
+      "requests": 2208,
+      "rps": 239.91,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 781066,
+      "throughput_mb_s": 0.08,
+      "p50_ms": 485.1,
+      "p90_ms": 811.5,
+      "p95_ms": 1536.0,
+      "p99_ms": 2956.8,
+      "max_ms": 4540.7,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849427368,
+      "ended_at": 1797849436571,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/submit",
+          "count": 2208,
+          "rps": 239.91,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 485.1,
+          "p95_ms": 1536.0,
+          "p99_ms": 2956.8,
+          "max_ms": 4540.7,
+          "status": {
+            "200": 2208
+          }
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "health": {
+    "samples": 35,
+    "ok": 35,
+    "fails": 0,
+    "max_consecutive_fails": 0,
+    "p50_ms": 3.5,
+    "p95_ms": 461.8,
+    "max_ms": 504.1,
+    "abort_tripped": false
+  },
+  "cleanup": {
+    "devices": 160,
+    "ok": 160,
+    "failed": 0,
+    "skipped": false
+  },
+  "ceiling": {
+    "sustainable_concurrency": 160,
+    "rps": 239.91,
+    "p95_ms": 1536.0,
+    "note": "最高档位并发 160 仍通过护栏，未探测到拐点，可继续提高 --stages 上限。 饱和信号：并发 5→10，RPS 仅 +2% 而 p95 ×2.0。"
+  }
+}

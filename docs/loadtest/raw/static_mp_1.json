@@ -1,0 +1,214 @@
+{
+  "meta": {
+    "label": "static-mp-1",
+    "url": "http://127.0.0.1:80",
+    "scenario": "static",
+    "stages": [
+      4,
+      16
+    ],
+    "duration": 6.0,
+    "timeout": 5.0,
+    "think_ms": 0.0,
+    "max_error_rate": 0.05,
+    "max_p95_ms": 2000.0,
+    "abort_error_rate": 0.5,
+    "abort_p95_ms": 0.0,
+    "keep_data": false,
+    "started_at": "2026-12-21T10:39:24Z",
+    "finished_at": "2026-12-21T10:39:37Z",
+    "client": {
+      "python": "3.9.16",
+      "os": "Linux-5.14.0-284.11.1.el9_2.x86_64-x86_64-with-glibc2.34"
+    },
+    "questions": 719,
+    "static_assets": [
+      "/assets/arco-BWFGASHt.js",
+      "/assets/arco-DG1NqMuL.css",
+      "/assets/index-4szWQxnM.js",
+      "/assets/index-PrAe-fVV.css",
+      "/assets/vue-aqUEw07M.js"
+    ]
+  },
+  "stages": [
+    {
+      "stage": 1,
+      "concurrency": 4,
+      "duration_sec": 6.0,
+      "elapsed_sec": 6.12,
+      "requests": 2088,
+      "rps": 341.27,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 506312794,
+      "throughput_mb_s": 78.92,
+      "p50_ms": 6.6,
+      "p90_ms": 29.2,
+      "p95_ms": 40.1,
+      "p99_ms": 63.4,
+      "max_ms": 137.7,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849564673,
+      "ended_at": 1797849570792,
+      "endpoints": [
+        {
+          "endpoint": "GET /assets/*",
+          "count": 1770,
+          "rps": 289.3,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 6.8,
+          "p95_ms": 41.8,
+          "p99_ms": 64.5,
+          "max_ms": 137.7,
+          "status": {
+            "200": 1770
+          }
+        },
+        {
+          "endpoint": "GET /",
+          "count": 183,
+          "rps": 29.91,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 5.4,
+          "p95_ms": 31.3,
+          "p99_ms": 84.4,
+          "max_ms": 99.1,
+          "status": {
+            "200": 183
+          }
+        },
+        {
+          "endpoint": "GET /sw.js",
+          "count": 77,
+          "rps": 12.59,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 5.8,
+          "p95_ms": 26.8,
+          "p99_ms": 32.3,
+          "max_ms": 32.3,
+          "status": {
+            "200": 77
+          }
+        },
+        {
+          "endpoint": "GET /manifest.json",
+          "count": 58,
+          "rps": 9.48,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 4.6,
+          "p95_ms": 20.5,
+          "p99_ms": 55.6,
+          "max_ms": 55.6,
+          "status": {
+            "200": 58
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 2,
+      "concurrency": 16,
+      "duration_sec": 6.0,
+      "elapsed_sec": 6.42,
+      "requests": 2764,
+      "rps": 430.64,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 678354475,
+      "throughput_mb_s": 100.79,
+      "p50_ms": 16.9,
+      "p90_ms": 86.1,
+      "p95_ms": 120.0,
+      "p99_ms": 239.6,
+      "max_ms": 521.0,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849571013,
+      "ended_at": 1797849577431,
+      "endpoints": [
+        {
+          "endpoint": "GET /assets/*",
+          "count": 2346,
+          "rps": 365.52,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 17.7,
+          "p95_ms": 121.3,
+          "p99_ms": 244.2,
+          "max_ms": 521.0,
+          "status": {
+            "200": 2346
+          }
+        },
+        {
+          "endpoint": "GET /",
+          "count": 219,
+          "rps": 34.12,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 12.4,
+          "p95_ms": 106.4,
+          "p99_ms": 178.4,
+          "max_ms": 284.6,
+          "status": {
+            "200": 219
+          }
+        },
+        {
+          "endpoint": "GET /sw.js",
+          "count": 127,
+          "rps": 19.79,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 13.1,
+          "p95_ms": 100.3,
+          "p99_ms": 148.4,
+          "max_ms": 198.8,
+          "status": {
+            "200": 127
+          }
+        },
+        {
+          "endpoint": "GET /manifest.json",
+          "count": 72,
+          "rps": 11.22,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 12.0,
+          "p95_ms": 72.3,
+          "p99_ms": 223.6,
+          "max_ms": 223.6,
+          "status": {
+            "200": 72
+          }
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "health": {
+    "samples": 9,
+    "ok": 9,
+    "fails": 0,
+    "max_consecutive_fails": 0,
+    "p50_ms": 5.3,
+    "p95_ms": 90.0,
+    "max_ms": 90.0,
+    "abort_tripped": false
+  },
+  "cleanup": null,
+  "ceiling": {
+    "sustainable_concurrency": 16,
+    "rps": 430.64,
+    "p95_ms": 120.0,
+    "note": "最高档位并发 16 仍通过护栏，未探测到拐点，可继续提高 --stages 上限。"
+  }
+}
