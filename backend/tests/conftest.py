@@ -21,6 +21,9 @@ import main  # noqa: E402
 @pytest.fixture(scope="session")
 def client():
     with TestClient(main.app) as c:
+        # 认领默认测试设备凭证（HttpOnly Cookie 由 TestClient 自动保存）
+        r = c.post("/api/device/claim", json={"device_id": "test-device-001"})
+        assert r.status_code == 200
         yield c
 
 

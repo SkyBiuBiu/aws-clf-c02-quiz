@@ -84,7 +84,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { Modal, Message } from '@arco-design/web-vue'
-import { getDeviceId } from '../device.js'
+import { getDeviceId, apiFetch } from '../device.js'
 
 const device = getDeviceId()
 const stats = ref({})
@@ -113,7 +113,7 @@ async function load(p) {
     const qs = new URLSearchParams({ device_id: device, page: p, size })
     if (filterMode.value) qs.set('mode', filterMode.value)
     if (filterResult.value) qs.set('result', filterResult.value)
-    const r = await fetch('/api/records?' + qs)
+    const r = await apiFetch('/api/records?' + qs)
     if (!r.ok) throw new Error('bad status')
     const data = await r.json()
     items.value = data.items || []
@@ -131,7 +131,7 @@ function reload(p) { load(p) }
 
 async function refreshStats() {
   try {
-    const r = await fetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
     if (r.ok) stats.value = await r.json()
   } catch (e) { /* ignore */ }
 }
@@ -147,7 +147,7 @@ function toggleOne(id) {
 
 async function doDelete(ids) {
   try {
-    const r = await fetch('/api/records/delete', {
+    const r = await apiFetch('/api/records/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, ids }),
@@ -190,7 +190,7 @@ async function clearRecords() {
     const one = async (mode) => {
       const qs = new URLSearchParams({ device_id: device, page: 1, size: 1 })
       if (mode) qs.set('mode', mode)
-      const r = await fetch('/api/records?' + qs)
+      const r = await apiFetch('/api/records?' + qs)
       return r.ok ? ((await r.json()).total || 0) : 0
     }
     const [a, e, p] = await Promise.all([one(''), one('exam'), one('practice')])
@@ -222,7 +222,7 @@ async function clearRecords() {
     okButtonProps: { status: 'danger' },
     onOk: async () => {
       try {
-        const r = await fetch('/api/records/clear', {
+        const r = await apiFetch('/api/records/clear', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ device_id: device, scope }),

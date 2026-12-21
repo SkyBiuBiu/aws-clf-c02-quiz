@@ -247,7 +247,7 @@ import { useRouter } from 'vue-router'
 import { Modal, Message } from '@arco-design/web-vue'
 import ExamRunner from '../components/ExamRunner.vue'
 import ExplainBox from '../components/ExplainBox.vue'
-import { getDeviceId } from '../device.js'
+import { getDeviceId, apiFetch } from '../device.js'
 import { loadActive, clearActive } from '../session.js'
 
 const router = useRouter()
@@ -346,7 +346,7 @@ function errText(e, fallback) {
 async function loadHistory(p = historyPage.value) {
   p = Math.max(1, p)
   try {
-    const r = await fetch(`/api/exams?device_id=${encodeURIComponent(device)}&size=${historySize}&page=${p}`)
+    const r = await apiFetch(`/api/exams?device_id=${encodeURIComponent(device)}&size=${historySize}&page=${p}`)
     if (!r.ok) throw new Error('bad status')
     const d = await r.json()
     history.value = d.items || []
@@ -362,7 +362,7 @@ async function loadHistory(p = historyPage.value) {
 }
 async function refreshStats() {
   try {
-    const r = await fetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
     if (r.ok) stats.value = await r.json()
   } catch (e) { /* 统计加载失败不阻塞页面 */ }
 }
@@ -378,7 +378,7 @@ async function resumeExam() {
   if (!a) { resume.value = null; return }
   starting.value = true
   try {
-    const r = await fetch(`/api/exam/${a.exam_id}/paper?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/exam/${a.exam_id}/paper?device_id=${encodeURIComponent(device)}`)
     if (!r.ok) {
       clearActive(); resume.value = null
       Message.warning('该试卷已失效或已提交，无法继续')
@@ -411,7 +411,7 @@ function discardResume() {
       const a = loadActive()
       if (a) {
         try {
-          await fetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+          await apiFetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
         } catch (e) { /* 忽略网络异常，本地标记照常清除 */ }
       }
       clearActive(); resume.value = null
@@ -457,7 +457,7 @@ function startExam(fromConfirm = false) {
         const a = loadActive()
         if (a) {
           try {
-            await fetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+            await apiFetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
           } catch (e) { /* 忽略网络异常 */ }
           clearActive()
         }
@@ -480,7 +480,7 @@ async function doStart() {
   if (!recite && cfg.value.limit_min === -1 && (!min || min < 1)) { setupErr.value = '自定义时长必须大于 0 分钟'; return }
   starting.value = true
   try {
-    const r = await fetch('/api/exam/create', {
+    const r = await apiFetch('/api/exam/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -544,7 +544,7 @@ function backToSetup() {
 // ===== 历史考试 =====
 async function viewHistory(examId) {
   try {
-    const r = await fetch(`/api/exams/${examId}?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/exams/${examId}?device_id=${encodeURIComponent(device)}`)
     if (!r.ok) {
       const e = await r.json().catch(() => ({}))
       Message.error(errText(e, '加载成绩单失败'))
@@ -580,7 +580,7 @@ function delHistory(e) {
     okButtonProps: { status: 'danger' },
     onOk: async () => {
       try {
-        const r = await fetch(`/api/exams/${e.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+        const r = await apiFetch(`/api/exams/${e.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
         if (!r.ok) { Message.error('删除失败，请重试'); return }
         Message.success('已删除该次考试记录')
         const nextPage = history.value.length === 1 && historyPage.value > 1 ? historyPage.value - 1 : historyPage.value
@@ -601,7 +601,7 @@ function clearHistory() {
     okButtonProps: { status: 'danger' },
     onOk: async () => {
       try {
-        const r = await fetch('/api/exams/clear', {
+        const r = await apiFetch('/api/exams/clear', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ device_id: device }),
@@ -623,8 +623,8 @@ onMounted(async () => {
   loadHistory(1)
   try {
     const [m, d] = await Promise.all([
-      fetch('/api/meta').then(r => r.json()),
-      fetch('/api/domains').then(r => r.json()),
+      apiFetch('/api/meta').then(r => r.json()),
+      apiFetch('/api/domains').then(r => r.json()),
     ])
     meta.value = m
     domains.value = d

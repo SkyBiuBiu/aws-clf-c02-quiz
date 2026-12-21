@@ -65,7 +65,7 @@ import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import ExplainBox from '../components/ExplainBox.vue'
-import { getDeviceId } from '../device.js'
+import { getDeviceId, apiFetch } from '../device.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,7 +87,7 @@ async function load() {
   result.value = null
   selected.value = []
   try {
-    const r = await fetch(`/api/questions/${seq.value}?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/questions/${seq.value}?device_id=${encodeURIComponent(device)}`)
     if (!r.ok) { q.value = null; return }
     q.value = await r.json()
   } catch (e) {
@@ -130,7 +130,7 @@ async function submitAnswer() {
   if (!selected.value.length || submitted.value || submitting.value) return
   submitting.value = true
   try {
-    const r = await fetch('/api/submit', {
+    const r = await apiFetch('/api/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -177,7 +177,7 @@ watch(() => route.params.seq, (v) => {
   if (n !== seq.value) { seq.value = n; load() }
 })
 onMounted(async () => {
-  fetch('/api/meta').then(r => r.ok ? r.json() : null)
+  apiFetch('/api/meta').then(r => r.ok ? r.json() : null)
     .then(m => { if (m && m.total) maxSeq.value = m.total })
     .catch(() => {})
   load()

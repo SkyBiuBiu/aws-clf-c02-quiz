@@ -68,7 +68,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, Message } from '@arco-design/web-vue'
-import { getDeviceId } from '../device.js'
+import { getDeviceId, apiFetch } from '../device.js'
 import { loadActive, clearActive } from '../session.js'
 
 const router = useRouter()
@@ -92,14 +92,14 @@ function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
 
 async function refreshStats() {
   try {
-    const r = await fetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
+    const r = await apiFetch(`/api/stats?device_id=${encodeURIComponent(device)}`)
     if (r.ok) masteredCount.value = (await r.json()).wrong_mastered || 0
   } catch (e) { /* ignore */ }
 }
 
 onMounted(async () => {
   try {
-    const d = await fetch('/api/domains')
+    const d = await apiFetch('/api/domains')
     if (d.ok) domains.value = await d.json()
   } catch (e) { /* 考域加载失败不影响列表 */ }
   refreshStats()
@@ -111,7 +111,7 @@ async function load(p) {
   loading.value = true
   try {
     const params = new URLSearchParams({ device_id: device, page: p, size, domain: domain.value })
-    const r = await fetch('/api/wrong?' + params)
+    const r = await apiFetch('/api/wrong?' + params)
     if (!r.ok) throw new Error('bad status')
     const data = await r.json()
     items.value = data.items || []
@@ -131,7 +131,7 @@ function reload(p) { load(p) }
 
 async function master(seq) {
   try {
-    const r = await fetch('/api/wrong/master', {
+    const r = await apiFetch('/api/wrong/master', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, seq }),
@@ -165,7 +165,7 @@ async function doClearWrong() {
   if (clearing.value) return
   clearing.value = true
   try {
-    const r = await fetch('/api/wrong/clear', {
+    const r = await apiFetch('/api/wrong/clear', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, domain: domain.value }),
@@ -192,7 +192,7 @@ async function undoClear() {
   undoBatch.value = null
   if (undoTimer) { clearTimeout(undoTimer); undoTimer = null }
   try {
-    const r = await fetch('/api/wrong/restore', {
+    const r = await apiFetch('/api/wrong/restore', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, seqs: b.seqs }),
@@ -211,7 +211,7 @@ async function undoMaster() {
   undoSeq.value = 0
   if (undoTimer) { clearTimeout(undoTimer); undoTimer = null }
   try {
-    const r = await fetch('/api/wrong/unmaster', {
+    const r = await apiFetch('/api/wrong/unmaster', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, seq }),
@@ -228,7 +228,7 @@ async function doRepractice() {
   const seqs = items.value.map(q => q.seq)
   starting.value = true
   try {
-    const r = await fetch('/api/exam/create', {
+    const r = await apiFetch('/api/exam/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ device_id: device, seqs, mode: 'practice', limit_min: 0, scope: '错题重练' }),
@@ -261,7 +261,7 @@ function repractice() {
         const a = loadActive()
         if (a) {
           try {
-            await fetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
+            await apiFetch(`/api/exams/${a.exam_id}?device_id=${encodeURIComponent(device)}`, { method: 'DELETE' })
           } catch (e) { /* 忽略网络异常 */ }
           clearActive()
         }

@@ -227,8 +227,63 @@ def test_stats(client, device):
 
 def test_device_isolation(client, device):
     client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": "C"})
-    assert client.get("/api/stats", params={"device_id": "another-device"}).json()["total"] == 0
     assert client.get("/api/stats", params={"device_id": device}).json()["total"] == 1
+    # 另一台设备用独立客户端（独立 cookie）：名下无数据
+    from fastapi.testclient import TestClient
+    import main
+    with TestClient(main.app) as other:
+        other.post("/api/device/claim", json={"device_id": "another-device"})
+        assert other.get("/api/stats", params={"device_id": "another-device"}).json()["total"] == 0
+        # 用别人 device_id 请求 → 403（凭证不一致）
+        assert other.get("/api/stats", params={"device_id": device}).status_code == 403
+
+
+# ---------- 设备凭证 / 越权防护 ----------
+
+def test_claim_requires_no_prior_cookie_and_is_httponly():
+    from fastapi.testclient import TestClient
+    import main
+    with TestClient(main.app) as c:
+        r = c.post("/api/device/claim", json={"device_id": "brand-new-device-1"})
+        assert r.status_code == 200
+        assert r.json()["device_id"] == "brand-new-device-1"
+        sc = r.headers.get("set-cookie", "")
+        assert "dq_device=" in sc and "httponly" in sc.lower() and "samesite=lax" in sc.lower()
+
+
+def test_unauthenticated_api_rejected():
+    from fastapi.testclient import TestClient
+    import main
+    with TestClient(main.app) as c:
+        assert c.get("/api/stats", params={"device_id": "whatever-123"}).status_code == 401
+        assert c.post("/api/submit", json={"device_id": "whatever-123", "seq": 1, "answer": "C"}).status_code == 401
+
+
+def test_claim_generates_id_when_invalid():
+    from fastapi.testclient import TestClient
+    import main
+    with TestClient(main.app) as c:
+        r = c.post("/api/device/claim", json={"device_id": "x"})  # 太短非法
+        did = r.json()["device_id"]
+        assert did != "x" and len(did) >= 8
+
+
+def test_public_endpoints_need_no_cookie():
+    from fastapi.testclient import TestClient
+    import main
+    with TestClient(main.app) as c:
+        assert c.get("/health").status_code == 200
+        assert c.get("/api/meta").status_code == 200
+        assert c.get("/api/domains").status_code == 200
+
+
+def test_tampered_cookie_rejected():
+    from fastapi.testclient import TestClient
+    import main
+    with TestClient(main.app) as c:
+        # 伪造签名
+        c.cookies.set("dq_device", "test-device-001." + "0" * 32)
+        assert c.get("/api/stats", params={"device_id": "test-device-001"}).status_code == 401
 
 
 # ---------- health 深度检查 ----------

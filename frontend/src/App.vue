@@ -24,9 +24,12 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { ensureDeviceClaimed } from './device.js'
 const route = useRoute()
 // 题目详情 /q/:seq 也归属「题库」高亮
 const bankActive = computed(() => route.path.startsWith('/questions') || route.path.startsWith('/q/'))
+// 应用启动即领取匿名设备凭证（HttpOnly Cookie），后续请求自动携带
+onMounted(() => { ensureDeviceClaimed() })
 </script>
