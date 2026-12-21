@@ -1,22 +1,106 @@
 # AWS CLF-C02 在线备考系统
 
-基于 AWS Certified Cloud Practitioner (CLF-C02) 中文题库的在线备考网站，收录 **719 道题**（632 单选 + 87 多选），术语已修正为官方英文名。前后端分离架构：Vue 3 静态前端由 nginx 托管并反向代理 API，FastAPI 提供纯 API 服务，docker compose 编排，SQLite 持久化答题数据。
+> 一个面向 **AWS Certified Cloud Practitioner（CLF-C02）** 中文考试的在线刷题与模拟备考网站。题库共 **719 道题**（632 单选 + 87 多选），术语已按 AWS 官方中文表述校订，支持模拟考试、顺序/随机练习、背题模式、错题本与答题记录，免登录、开箱即用。
 
-## 功能
+[![Build, Release & Deploy](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/actions/workflows/deploy.yml/badge.svg)](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/actions/workflows/deploy.yml)
+[![GitHub release](https://img.shields.io/github/v/release/SkyBiuBiu/aws-clf-c02-quiz)](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/releases)
+[![Vue 3](https://img.shields.io/badge/frontend-Vue%203-42b883)](https://vuejs.org/)
+[![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688)](https://fastapi.tiangolo.com/)
 
-- **题库浏览**：分页 / 关键词搜索 / 按作答状态筛选 / 按 CLF-C02 四大考域筛选
-- **在线答题**：单选、多选提交判分，即时反馈对错、正确答案与解析
-- **模拟考试**（首页）：
-  - 快捷入口：真实考试（65 题 · 90 分钟 · 考试模式 · 乱序）/ 顺序刷题（全量 719 题 · 练习模式 · 按题号顺序）/ 快速练手（20 题），点击弹二次确认后开始
-  - 自定义组卷：题量（全量 719 / 20 / 50 / 65 / 100 / 自定义）、题目范围（全部 / 仅未做过 / 仅做错过未掌握）、考域、时长（不限时 / 30 / 60 / 90 / 自定义）、模式（考试 / 练习）、出题顺序（乱序 / 顺序）
-  - 考试模式：交卷后统一出分；练习模式：单选点选即判分，答对 0.6 秒自动进下一题（可关），答错就地展开解析，多选选出全部项后点「确认答案」判分，不会的题可点「查看解析」（按未作答计）
-  - 答题辅助：标记本题（答题卡紫点）、键盘快捷键（A–E / 1–5 选择、← → 切题、Enter 下一题/确认、M 标记）；退出时可三选一：按当前作答交卷 / 放弃并退出（试卷作废不计成绩）/ 继续答题
-  - 左侧粘性答题卡（全量题按每 50 题分段折叠）、限时倒计时到点自动交卷、刷新不回血（服务端绝对时间）；未交卷试卷刷新/关闭后可恢复继续作答，恢复后已判分的练习题自动回填对错
-  - 成绩单（得分、用时、通过判定 ≥70%）、逐题回顾（仅看错题）、考试历史（分页、可删除单次或清空，连带清理其答题记录；未交卷/已放弃试卷不进历史）
-- **错题本**：自动归集最近一次作答错误的题目，回答正确后自动移出；按考试领域筛选、一键重练（练习模式，覆盖未完成试卷前会确认）、标记已掌握（15 秒内可撤销）、清空错题本（按当前筛选范围标记为已掌握，不删除答题记录，15 秒内可撤销）
-- **题库**：分页 / 关键词 / 状态 / 考域筛选同步到 URL（进详情返回不丢页码与筛选）；题目详情与练习模式交互一致（单选点选即判、多选确认、就地解析），支持「下一题」连续刷题
-- **答题记录**：历史列表与正确率统计，按模式 / 结果筛选、勾选批量删除、按类型清空（默认仅练习记录，清空前展示实际条数），按匿名设备 ID 隔离
-- **界面**：Arco Design Vue 组件库 + 桌面 / 移动响应式布局
+---
+
+## 目录
+
+- [项目概述](#项目概述)
+- [核心功能](#核心功能)
+- [主要特色](#主要特色)
+- [适用场景](#适用场景)
+- [界面预览](#界面预览)
+- [技术栈](#技术栈)
+- [系统架构](#系统架构)
+- [目录结构](#目录结构)
+- [安装与运行](#安装与运行)
+- [基本使用](#基本使用)
+- [考域分布](#考域分布)
+- [API 概览](#api-概览)
+- [CI/CD 与部署](#cicd-与部署)
+- [贡献与许可](#贡献与许可)
+
+---
+
+## 项目概述
+
+本项目把一份 CLF-C02 中文题库整理成可持续维护的在线备考网站，目标是让考生用接近真实考试的方式练习，并按考域、错题、答题记录有针对性地复习。
+
+- **数据**：719 道题，覆盖 CLF-C02 四大考域；题干、选项、解析经过统一风格重写与专业术语校订。
+- **架构**：前后端分离。Vue 3 静态前端由 nginx 托管并反向代理 API，FastAPI 提供纯 API 服务，SQLite 持久化答题数据，docker compose 编排双容器。
+- **体验**：无需注册登录，以匿名设备 ID 隔离数据；桌面与移动端自适应，移动端做题支持卡片式左右滑动切题。
+
+## 核心功能
+
+### 模拟考试（首页）
+
+- **快捷入口**：真实考试（65 题 · 90 分钟 · 乱序）、顺序刷题（全量 719 题 · 练习模式）、快速练手（20 题）、背题模式（直接展示正确选项与完整解析），点击后二次确认开始。
+- **自定义组卷**：题量（全量 / 20 / 50 / 65 / 100 / 自定义）、题目范围（全部 / 仅未做过 / 仅做错过未掌握）、考域、时长（不限时 / 30 / 60 / 90 / 自定义）、模式（考试 / 练习）、出题顺序（乱序 / 顺序）。
+- **两种作答模式**：
+  - *考试模式*：交卷后统一出分。
+  - *练习模式*：单选点选即判分，答对 0.6 秒自动进入下一题（可关），答错就地展开解析；多选选出全部项后点「确认答案」判分；不会的题可「查看解析」（按未作答计）。
+- **背题模式**：跳过作答，逐题直接展示正确选项与完整解析，按题推进并记录已看进度；不计分、不写入答题记录。
+- **答题辅助**：标记本题（答题卡紫点）、键盘快捷键（A–E / 1–5 选择、← → 切题、Enter 下一题/确认、M 标记）、移动端左右滑动切题；退出时三选一——按当前作答交卷 / 放弃并退出（试卷作废不计成绩）/ 继续答题。
+- **考试辅助**：左侧粘性答题卡（全量题按每 50 题分段折叠）、限时倒计时到点自动交卷、刷新不回血（服务端绝对时间）；未交卷试卷刷新/关闭后可恢复继续作答，恢复后已判分的练习题自动回填对错。
+- **考后回顾**：成绩单（得分、用时、通过判定 ≥70%）、逐题回顾（仅看错题）、考试历史（分页、可删除单次或清空）。
+
+### 题库浏览
+
+- 分页 / 关键词搜索 / 按作答状态筛选 / 按四大考域筛选。
+- 筛选条件同步到 URL，进详情返回不丢页码与筛选。
+- 题目详情与练习模式交互一致（单选点选即判、多选确认、就地解析），支持「下一题」连续刷题。
+
+### 错题本
+
+- 自动归集最近一次作答错误的题目，回答正确后自动移出。
+- 按考域筛选、一键重练（练习模式，覆盖未完成试卷前会确认）。
+- 标记已掌握（15 秒内可撤销）、清空错题本（按当前筛选范围标记已掌握，不删除答题记录，15 秒内可撤销）。
+
+### 答题记录与统计
+
+- 历史列表与正确率统计，按模式 / 结果筛选、勾选批量删除、按类型清空（默认仅练习记录，清空前展示实际条数）。
+- 按匿名设备 ID 隔离，互不干扰。
+
+## 主要特色
+
+- **官方术语校订**：全库题干、选项、解析统一为 AWS 官方中文表述（如「代入角色」「竞价型实例」「责任共担模型」「VPC 端点」等），并通过独立脚本可复现地维护。
+- **四大考域标签**：用关键词加权规则为每题打上 CLF-C02 四大考域标签，可按考域组卷与筛选。
+- **免登录、数据隔离**：无需注册，浏览器本地生成匿名设备 ID 隔离个人数据；进行中试卷暂存于 localStorage，刷新可恢复。
+- **接近真实考试**：限时、乱序、答题卡、快捷键、交卷出分、通过判定与自动交卷，还原考试节奏。
+- **移动端友好**：响应式布局；做题界面在手机上改为卡片式左右滑动切题，配合速度继承的弹簧动画，手感自然，题干仍可正常上下滚动。
+- **背题模式**：面向快速过题与复习，直接展示答案与解析，不计分不落记录。
+- **可复现的题库维护**：题库文本修正、术语校订、解析风格重写均有独立脚本与校验脚本，变更可追溯。
+
+## 适用场景
+
+- 备考 AWS CLF-C02 认证，需要按真实考试节奏进行模拟训练。
+- 希望按考域或错题薄弱项进行针对性复习。
+- 利用碎片时间在手机上刷题，偏好卡片式滑动的轻量交互。
+- 希望快速浏览题目与标准解析、不计分地「背题」。
+- 教学或自学场景中，需要一个免登录、部署简单、数据本地化的刷题站点。
+
+## 界面预览
+
+> **截图占位**：当前仓库中暂无可用的界面截图。为避免展示不存在的素材，此处预留以下位置，待补充真实截图后替换。
+
+| 界面 | 说明 | 截图 |
+|---|---|---|
+| 模拟考试首页 | 认证信息、考纲权重卡片、快捷入口与自定义组卷 | `docs/screenshots/home.png`（待补充） |
+| 考试/练习做题 | 答题卡、题干选项、倒计时、就地解析 | `docs/screenshots/exam.png`（待补充） |
+| 移动端卡片滑动 | 手机上左右滑动切题、弹簧动画 | `docs/screenshots/mobile.png`（待补充） |
+| 错题本 | 错题列表、考域筛选、重练与掌握 | `docs/screenshots/wrong-book.png`（待补充） |
+
+补充截图后，可将图片放入 `docs/screenshots/` 目录，并把上表中的占位路径替换为 Markdown 图片引用，例如：
+
+```markdown
+![模拟考试首页](docs/screenshots/home.png)
+```
 
 ## 技术栈
 
@@ -24,12 +108,12 @@
 |---|---|
 | 前端 | Vue 3 + Vite 6 + vue-router + Arco Design Vue |
 | 后端 | Python 3.12 + FastAPI + SQLite |
-| 网关 | nginx（静态托管 + gzip + `/api` 反代） |
+| 网关 | nginx（静态托管 + gzip + `/api` 反向代理） |
 | 编排 | docker compose（`web` + `api` 双容器） |
-| 镜像仓库 | GHCR（`*-api` / `*-web` 两个镜像） |
+| 镜像仓库 | GHCR（`*-api` / `*-web` 两个镜像，仅作版本存档） |
 | CI/CD | GitHub Actions |
 
-## 架构
+## 系统架构
 
 ```
 浏览器 → nginx:80 (web)
@@ -38,8 +122,104 @@
           ├─ /health    → nginx 200
           └─ /*         → SPA fallback → index.html
 
-api (FastAPI:8000) → SQLite 数据卷
+api (FastAPI:8000) → SQLite 数据卷（/app/data/quiz.db）
 ```
+
+## 目录结构
+
+```
+aws-clf-c02-quiz/
+├── backend/                  # FastAPI 后端
+│   ├── main.py               # API 入口与路由
+│   ├── questions.json        # 719 题题库（唯一数据源）
+│   ├── tag_domains.py        # 四大考域关键词加权打标规则
+│   ├── requirements.txt      # Python 依赖
+│   ├── static/index.html     # 后端静态兜底页
+│   └── tools/                # 题库维护与校验脚本
+│       ├── CHANGES.md        # 题库/版本变更记录
+│       ├── aws_terms.py      # AWS 术语表
+│       ├── term_fixes.py     # 术语校订规则
+│       ├── fix_questions.py  # 题库文本修正（入口）
+│       ├── p0_patch.py       # P0 错漏修正数据
+│       ├── style_rewrites.json  # 解析风格重写数据
+│       └── validate_questions.py  # 题库校验
+├── frontend/                 # Vue 3 前端
+│   ├── index.html
+│   ├── package.json
+│   ├── vite.config.js
+│   └── src/
+│       ├── main.js           # 应用入口与路由定义
+│       ├── App.vue           # 布局 / 导航 / 页脚
+│       ├── device.js         # 匿名设备 ID
+│       ├── session.js        # 进行中试卷的本地暂存
+│       ├── style.css         # 全局样式与响应式
+│       ├── views/            # 页面
+│       │   ├── Exam.vue      # 模拟考试首页
+│       │   ├── Questions.vue # 题库列表
+│       │   ├── QuestionDetail.vue # 题目详情
+│       │   ├── WrongBook.vue # 错题本
+│       │   └── Records.vue   # 答题记录
+│       └── components/       # 组件
+│           ├── ExamRunner.vue  # 做题核心（组卷/判分/滑动/动画）
+│           ├── AnswerSheet.vue # 答题卡
+│           └── ExplainBox.vue  # 解析展示
+├── .github/workflows/deploy.yml  # 构建/发布/部署流水线
+├── data/quiz.db              # SQLite 数据库（本地运行生成）
+├── Dockerfile.api / Dockerfile.web
+├── docker-compose.yml        # 双容器编排
+├── nginx.conf                # 网关配置
+├── deploy-local.sh           # 服务器端本地构建部署脚本
+└── README.md
+```
+
+## 安装与运行
+
+### 环境要求
+
+- Docker 与 Docker Compose（推荐，一条命令起全栈）；或
+- Node.js + npm（前端）与 Python 3.12 + pip（后端）。
+
+### 方式一：Docker Compose 全栈（推荐）
+
+```bash
+git clone https://github.com/SkyBiuBiu/aws-clf-c02-quiz.git
+cd aws-clf-c02-quiz
+docker compose up -d --build
+
+# 验证服务
+curl http://127.0.0.1/health
+curl http://127.0.0.1/api/meta
+```
+
+启动后访问 `http://localhost/`。数据卷默认挂载到 `/opt/aws-quiz/data`（可通过 `DATA_DIR` 环境变量修改），答题记录独立于容器，重建容器不丢数据。
+
+### 方式二：本地开发
+
+```bash
+# 前端（开发服务器）
+cd frontend
+npm install
+npm run dev
+
+# 前端（生产构建）
+npm run build
+
+# 后端（纯 API）
+cd ../backend
+pip install -r requirements.txt
+uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+> 提示：本地前后端分离开发时，需将前端的 API 请求指向后端地址（生产环境由 nginx 统一反代 `/api`，无需额外配置）。构建产物位于 `frontend/dist/`。
+
+## 基本使用
+
+1. **开始做题**：进入首页「模拟考试」，可选择快捷入口（真实考试 / 顺序刷题 / 快速练手 / 背题模式），或使用自定义组卷按需设置题量、范围、考域、时长、模式与顺序。
+2. **作答与判分**：考试模式交卷后统一出分；练习模式单选点选即判、多选确认判分，答错就地展开解析；不会的题可查看解析（按未作答计）。
+3. **辅助操作**：用答题卡跳题、标记本题；桌面端可用键盘快捷键，手机上可左右滑动切题；退出时选择交卷 / 放弃 / 继续。
+4. **查看结果**：交卷后查看成绩单（得分、用时、是否通过）与逐题回顾（仅看错题），历史记录在首页可分页查看与管理。
+5. **针对复习**：到「错题本」重练错题或标记已掌握；到「题库」按关键词、状态、考域检索题目；到「答题记录」查看正确率并管理记录。
+6. **背题模式**：想快速过题时选择背题模式，直接阅读正确选项与完整解析，不计分、不落记录。
 
 ## 考域分布
 
@@ -52,53 +232,7 @@ api (FastAPI:8000) → SQLite 数据卷
 | D3 | 云技术与服务 Cloud Technology & Services | 290 |
 | D4 | 计费、定价与支持 Billing, Pricing & Support | 84 |
 
-## 本地开发
-
-```bash
-# 前端
-cd frontend && npm install && npm run build
-
-# 后端（纯 API）
-cd backend && pip install -r requirements.txt
-uvicorn main:app --host 127.0.0.1 --port 8000
-```
-
-Docker 全栈：
-
-```bash
-docker compose up -d --build
-curl http://127.0.0.1/health
-```
-
-## CI/CD
-
-| 触发方式 | 说明 |
-|---|---|
-| push 到 `main` | 自动构建、发布并部署，版本号 `v1.0.<run_number>` |
-| push tag `v*` | 指定版本发布 |
-| `workflow_dispatch` | 手动触发，可填 `rollback_tag` 回滚到指定版本 |
-
-流水线：构建 api/web 双镜像 → 推送 GHCR（版本存档）→ 生成 GitHub Release → 通过 SSH 在目标服务器本地 `docker compose build` 并 `up -d` → 健康检查 → 失败自动回滚。
-
-> 采用服务器本地构建而非拉取 GHCR：国内服务器拉取大镜像层极慢，源码包与依赖源可达，因此 GHCR 仅作版本存档。
-
-### 部署所需 Secrets（在仓库 Settings → Secrets → Actions 配置）
-
-| Secret | 说明 |
-|---|---|
-| `DEPLOY_HOST` | 目标服务器地址 |
-| `DEPLOY_PORT` | SSH 端口 |
-| `DEPLOY_USER` | SSH 用户 |
-| `DEPLOY_KEY` | 专用 SSH 私钥（ed25519） |
-| `GITHUB_TOKEN` | 内置，无需手动配置（推 GHCR / 建 Release） |
-
-### 回滚
-
-- 自动：健康检查失败时自动切回上一版本镜像
-- 手动：Actions → Run workflow → 填 `rollback_tag` 指定版本
-- 数据卷独立于容器，回滚不丢答题记录
-
-## API
+## API 概览
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -116,7 +250,7 @@ curl http://127.0.0.1/health
 | GET | `/api/exams/{exam_id}?device_id` | 考试详情（未交卷返回 400） |
 | DELETE | `/api/exams/{exam_id}?device_id` | 删除单次考试（连带其答题记录；也可作废未交卷试卷） |
 | POST | `/api/exams/clear` | 清空考试历史 `{device_id}` |
-| GET | `/api/wrong?device_id&domain&page&size` | 错题本（支持考试领域筛选） |
+| GET | `/api/wrong?device_id&domain&page&size` | 错题本（支持考域筛选） |
 | POST | `/api/wrong/clear` | 清空错题本 `{device_id, domain?}`（标记为已掌握，不删记录） |
 | POST | `/api/wrong/restore` | 撤销清空 `{device_id, seqs}` |
 | POST | `/api/wrong/master` | 标记已掌握 |
@@ -125,3 +259,46 @@ curl http://127.0.0.1/health
 | POST | `/api/records/delete` | 批量删除记录 `{device_id, ids}` |
 | POST | `/api/records/clear` | 清空记录 `{device_id, scope: all\|exam\|practice}` |
 | GET | `/api/stats?device_id` | 学习统计 |
+
+## CI/CD 与部署
+
+### 触发方式
+
+| 触发方式 | 说明 |
+|---|---|
+| push tag `v*` | **唯一的发布方式**：构建、生成 GitHub Release 并部署，版本号即 tag 名，Release 与 tag 严格对齐 |
+| `workflow_dispatch` | 手动触发，可填 `rollback_tag` 回滚到指定版本；不新建 Release |
+
+> 流水线**不监听** `main` 分支 push：普通代码提交不会触发发布，避免生成与 tag 不对齐的「幽灵版本」。发新版本请打 tag（如 `git tag v1.0.20 && git push origin v1.0.20`）。
+
+### 流水线步骤
+
+构建 api/web 双镜像 → 推送 GHCR（版本存档）→ 生成 GitHub Release → 通过 SSH 在目标服务器本地 `docker compose build` 并 `up -d` → 健康检查 → 失败自动回滚。
+
+> 采用服务器本地构建而非拉取 GHCR：国内服务器拉取大镜像层极慢，源码包与依赖源可达，因此 GHCR 仅作版本存档。
+
+### 部署所需 Secrets（仓库 Settings → Secrets → Actions）
+
+| Secret | 说明 |
+|---|---|
+| `DEPLOY_HOST` | 目标服务器地址 |
+| `DEPLOY_PORT` | SSH 端口 |
+| `DEPLOY_USER` | SSH 用户 |
+| `DEPLOY_KEY` | 专用 SSH 私钥（ed25519） |
+| `GITHUB_TOKEN` | 内置，无需手动配置（推 GHCR / 建 Release） |
+
+### 回滚
+
+- **自动**：健康检查失败时自动切回上一版本镜像。
+- **手动**：Actions → Run workflow → 填 `rollback_tag` 指定版本。
+- 数据卷独立于容器，回滚不丢答题记录。
+
+## 贡献与许可
+
+- **贡献**：欢迎通过 Issue 反馈题目错误、术语问题或功能建议；代码改动请提交 Pull Request，并说明改动动机与影响范围。题库文本、术语与解析风格的修改，建议同步更新 `backend/tools/` 下对应脚本与 `CHANGES.md`，保证可复现。
+- **许可**：当前仓库**尚未提供 LICENSE 文件**，未明确开源许可证。在未补充许可声明前，请以仓库所有者的说明为准；如需开源，可在仓库根目录添加 LICENSE（如 MIT、Apache-2.0）后再据此使用与分发。
+- **免责声明**：题库内容用于个人学习与备考参考，AWS 及相关标识为 Amazon Web Services 的商标，本项目与 AWS 官方无关联。
+
+---
+
+<p align="center">AWS CLF-C02 · 719 题 · 术语修正版 · 模拟考试 / 顺序与随机练习 / 背题模式 / 错题本 · 本地匿名记录</p>
