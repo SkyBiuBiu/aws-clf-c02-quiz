@@ -178,6 +178,8 @@ aws-clf-c02-quiz/
 │           ├── ExamRunner.vue  # 做题核心（组卷/判分/滑动/动画）
 │           ├── AnswerSheet.vue # 答题卡
 │           └── ExplainBox.vue  # 解析展示
+├── tools/loadtest/           # 压测工具（loadtest.py 压测脚本 / monitor.py 服务器资源采样）
+├── docs/                     # 项目截图、压测报告与原始结果
 ├── .github/workflows/deploy.yml  # 构建/发布/部署流水线
 ├── data/quiz.db              # SQLite 数据库（本地运行生成）
 ├── Dockerfile.api / Dockerfile.web
@@ -230,6 +232,17 @@ python -m pytest tests/ -q
 ```
 
 > 提示：本地前后端分离开发时，需将前端的 API 请求指向后端地址（生产环境由 nginx 统一反代 `/api`，无需额外配置）。构建产物位于 `frontend/dist/`。
+
+### 压力测试（可选）
+
+仓库内置零依赖压测脚本（Python 3.9+，无需安装第三方包），可用于评估部署后的吞吐上限与延迟拐点：
+
+```bash
+python3 tools/loadtest/loadtest.py --url http://127.0.0.1:8000 --scenario mixed \
+  --stages 5,10,20,40 --duration 10 --json out.json --report out.md
+```
+
+支持 `mixed` / `static` / `read` / `check` / `write` / `exam` 六种场景，带错误率与 p95 护栏、健康探测中止及测试数据自动清理。**对线上压测前请先备份数据库并从低并发开始**。参数说明见 [`tools/loadtest/README.md`](tools/loadtest/README.md)，v1.0.20 线上实测结果与瓶颈分析见 [`docs/loadtest-report.md`](docs/loadtest-report.md)。
 
 ## 基本使用
 

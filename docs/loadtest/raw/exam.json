@@ -1,0 +1,389 @@
+{
+  "meta": {
+    "label": "exam",
+    "url": "http://127.0.0.1:80",
+    "scenario": "exam",
+    "stages": [
+      5,
+      10,
+      20,
+      40,
+      80
+    ],
+    "duration": 8.0,
+    "timeout": 5.0,
+    "think_ms": 0.0,
+    "max_error_rate": 0.05,
+    "max_p95_ms": 2000.0,
+    "abort_error_rate": 0.5,
+    "abort_p95_ms": 0.0,
+    "keep_data": false,
+    "started_at": "2026-12-21T10:38:31Z",
+    "finished_at": "2026-12-21T10:39:16Z",
+    "client": {
+      "python": "3.9.16",
+      "os": "Linux-5.14.0-284.11.1.el9_2.x86_64-x86_64-with-glibc2.34"
+    },
+    "questions": 719,
+    "static_assets": []
+  },
+  "stages": [
+    {
+      "stage": 1,
+      "concurrency": 5,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.06,
+      "requests": 1623,
+      "rps": 201.36,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 8784808,
+      "throughput_mb_s": 1.04,
+      "p50_ms": 13.2,
+      "p90_ms": 42.2,
+      "p95_ms": 66.3,
+      "p99_ms": 247.4,
+      "max_ms": 1242.4,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849511806,
+      "ended_at": 1797849519866,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/exam/create",
+          "count": 541,
+          "rps": 67.12,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 14.0,
+          "p95_ms": 66.2,
+          "p99_ms": 343.4,
+          "max_ms": 542.0,
+          "status": {
+            "200": 541
+          }
+        },
+        {
+          "endpoint": "POST /api/exam/submit",
+          "count": 541,
+          "rps": 67.12,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 19.4,
+          "p95_ms": 104.1,
+          "p99_ms": 356.3,
+          "max_ms": 1242.4,
+          "status": {
+            "200": 541
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 541,
+          "rps": 67.12,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 8.0,
+          "p95_ms": 24.9,
+          "p99_ms": 47.7,
+          "max_ms": 83.6,
+          "status": {
+            "200": 541
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 2,
+      "concurrency": 10,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.14,
+      "requests": 1671,
+      "rps": 205.18,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 9038383,
+      "throughput_mb_s": 1.06,
+      "p50_ms": 14.5,
+      "p90_ms": 92.5,
+      "p95_ms": 166.6,
+      "p99_ms": 748.0,
+      "max_ms": 1870.7,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849519887,
+      "ended_at": 1797849528031,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/exam/create",
+          "count": 557,
+          "rps": 68.39,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 17.2,
+          "p95_ms": 242.7,
+          "p99_ms": 849.6,
+          "max_ms": 1449.7,
+          "status": {
+            "200": 557
+          }
+        },
+        {
+          "endpoint": "POST /api/exam/submit",
+          "count": 557,
+          "rps": 68.39,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 23.9,
+          "p95_ms": 290.9,
+          "p99_ms": 858.6,
+          "max_ms": 1870.7,
+          "status": {
+            "200": 557
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 557,
+          "rps": 68.39,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 8.1,
+          "p95_ms": 27.3,
+          "p99_ms": 50.7,
+          "max_ms": 87.9,
+          "status": {
+            "200": 557
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 3,
+      "concurrency": 20,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.4,
+      "requests": 1638,
+      "rps": 195.08,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 8653091,
+      "throughput_mb_s": 0.98,
+      "p50_ms": 17.7,
+      "p90_ms": 195.2,
+      "p95_ms": 542.7,
+      "p99_ms": 1749.0,
+      "max_ms": 2747.1,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849528076,
+      "ended_at": 1797849536472,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/exam/create",
+          "count": 546,
+          "rps": 65.03,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 21.3,
+          "p95_ms": 648.6,
+          "p99_ms": 1752.0,
+          "max_ms": 2346.2,
+          "status": {
+            "200": 546
+          }
+        },
+        {
+          "endpoint": "POST /api/exam/submit",
+          "count": 546,
+          "rps": 65.03,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 32.7,
+          "p95_ms": 869.0,
+          "p99_ms": 2040.3,
+          "max_ms": 2747.1,
+          "status": {
+            "200": 546
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 546,
+          "rps": 65.03,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 8.4,
+          "p95_ms": 27.1,
+          "p99_ms": 67.5,
+          "max_ms": 239.7,
+          "status": {
+            "200": 546
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 4,
+      "concurrency": 40,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.62,
+      "requests": 1611,
+      "rps": 186.81,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 8211427,
+      "throughput_mb_s": 0.91,
+      "p50_ms": 21.0,
+      "p90_ms": 541.7,
+      "p95_ms": 1344.5,
+      "p99_ms": 3064.1,
+      "max_ms": 4981.5,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849536556,
+      "ended_at": 1797849545179,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/exam/create",
+          "count": 537,
+          "rps": 62.27,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 34.9,
+          "p95_ms": 1546.5,
+          "p99_ms": 2870.8,
+          "max_ms": 4981.5,
+          "status": {
+            "200": 537
+          }
+        },
+        {
+          "endpoint": "POST /api/exam/submit",
+          "count": 537,
+          "rps": 62.27,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 45.1,
+          "p95_ms": 1996.0,
+          "p99_ms": 3669.3,
+          "max_ms": 4595.0,
+          "status": {
+            "200": 537
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 537,
+          "rps": 62.27,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 8.6,
+          "p95_ms": 33.4,
+          "p99_ms": 53.1,
+          "max_ms": 147.8,
+          "status": {
+            "200": 537
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 5,
+      "concurrency": 80,
+      "duration_sec": 8.0,
+      "elapsed_sec": 9.58,
+      "requests": 1686,
+      "rps": 176.06,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 8254221,
+      "throughput_mb_s": 0.82,
+      "p50_ms": 234.0,
+      "p90_ms": 807.4,
+      "p95_ms": 1477.3,
+      "p99_ms": 3122.3,
+      "max_ms": 4246.8,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849545398,
+      "ended_at": 1797849554974,
+      "endpoints": [
+        {
+          "endpoint": "POST /api/exam/create",
+          "count": 562,
+          "rps": 58.69,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 247.9,
+          "p95_ms": 2196.8,
+          "p99_ms": 3558.2,
+          "max_ms": 4162.4,
+          "status": {
+            "200": 562
+          }
+        },
+        {
+          "endpoint": "POST /api/exam/submit",
+          "count": 562,
+          "rps": 58.69,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 272.7,
+          "p95_ms": 1664.5,
+          "p99_ms": 3061.7,
+          "max_ms": 4246.8,
+          "status": {
+            "200": 562
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 562,
+          "rps": 58.69,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 211.3,
+          "p95_ms": 285.2,
+          "p99_ms": 337.3,
+          "max_ms": 351.3,
+          "status": {
+            "200": 562
+          }
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "health": {
+    "samples": 30,
+    "ok": 30,
+    "fails": 0,
+    "max_consecutive_fails": 0,
+    "p50_ms": 2.4,
+    "p95_ms": 225.5,
+    "max_ms": 255.8,
+    "abort_tripped": false
+  },
+  "cleanup": {
+    "devices": 80,
+    "ok": 80,
+    "failed": 0,
+    "skipped": false
+  },
+  "ceiling": {
+    "sustainable_concurrency": 80,
+    "rps": 176.06,
+    "p95_ms": 1477.3,
+    "note": "最高档位并发 80 仍通过护栏，未探测到拐点，可继续提高 --stages 上限。 饱和信号：并发 5→10，RPS 仅 +2% 而 p95 ×2.5。"
+  }
+}

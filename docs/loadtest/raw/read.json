@@ -1,0 +1,669 @@
+{
+  "meta": {
+    "label": "read-baseline",
+    "url": "http://127.0.0.1:80",
+    "scenario": "read",
+    "stages": [
+      5,
+      10,
+      20,
+      40,
+      80
+    ],
+    "duration": 8.0,
+    "timeout": 5.0,
+    "think_ms": 0.0,
+    "max_error_rate": 0.05,
+    "max_p95_ms": 2000.0,
+    "abort_error_rate": 0.5,
+    "abort_p95_ms": 0.0,
+    "keep_data": false,
+    "started_at": "2026-12-21T10:35:29Z",
+    "finished_at": "2026-12-21T10:36:10Z",
+    "client": {
+      "python": "3.9.16",
+      "os": "Linux-5.14.0-284.11.1.el9_2.x86_64-x86_64-with-glibc2.34"
+    },
+    "questions": 719,
+    "static_assets": []
+  },
+  "stages": [
+    {
+      "stage": 1,
+      "concurrency": 5,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.03,
+      "requests": 2683,
+      "rps": 334.17,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 5296811,
+      "throughput_mb_s": 0.63,
+      "p50_ms": 13.9,
+      "p90_ms": 21.7,
+      "p95_ms": 25.9,
+      "p99_ms": 37.4,
+      "max_ms": 85.0,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849329500,
+      "ended_at": 1797849337529,
+      "endpoints": [
+        {
+          "endpoint": "GET /api/questions",
+          "count": 1063,
+          "rps": 132.4,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 15.1,
+          "p95_ms": 25.3,
+          "p99_ms": 38.0,
+          "max_ms": 85.0,
+          "status": {
+            "200": 1063
+          }
+        },
+        {
+          "endpoint": "GET /api/questions/{seq}",
+          "count": 520,
+          "rps": 64.77,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 13.0,
+          "p95_ms": 23.3,
+          "p99_ms": 36.3,
+          "max_ms": 83.0,
+          "status": {
+            "200": 520
+          }
+        },
+        {
+          "endpoint": "GET /api/wrong",
+          "count": 285,
+          "rps": 35.5,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 12.5,
+          "p95_ms": 24.7,
+          "p99_ms": 36.4,
+          "max_ms": 55.2,
+          "status": {
+            "200": 285
+          }
+        },
+        {
+          "endpoint": "GET /api/domains",
+          "count": 232,
+          "rps": 28.9,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 11.8,
+          "p95_ms": 19.2,
+          "p99_ms": 36.7,
+          "max_ms": 53.3,
+          "status": {
+            "200": 232
+          }
+        },
+        {
+          "endpoint": "GET /api/stats",
+          "count": 223,
+          "rps": 27.77,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 15.4,
+          "p95_ms": 34.4,
+          "p99_ms": 46.5,
+          "max_ms": 49.3,
+          "status": {
+            "200": 223
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 188,
+          "rps": 23.42,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 14.6,
+          "p95_ms": 25.9,
+          "p99_ms": 36.4,
+          "max_ms": 45.3,
+          "status": {
+            "200": 188
+          }
+        },
+        {
+          "endpoint": "GET /api/meta",
+          "count": 172,
+          "rps": 21.42,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 13.7,
+          "p95_ms": 21.9,
+          "p99_ms": 30.9,
+          "max_ms": 40.0,
+          "status": {
+            "200": 172
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 2,
+      "concurrency": 10,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.05,
+      "requests": 2720,
+      "rps": 337.92,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 5412323,
+      "throughput_mb_s": 0.64,
+      "p50_ms": 28.3,
+      "p90_ms": 38.7,
+      "p95_ms": 43.9,
+      "p99_ms": 61.4,
+      "max_ms": 81.5,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849337562,
+      "ended_at": 1797849345611,
+      "endpoints": [
+        {
+          "endpoint": "GET /api/questions",
+          "count": 1085,
+          "rps": 134.8,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 29.8,
+          "p95_ms": 44.2,
+          "p99_ms": 58.2,
+          "max_ms": 78.5,
+          "status": {
+            "200": 1085
+          }
+        },
+        {
+          "endpoint": "GET /api/questions/{seq}",
+          "count": 513,
+          "rps": 63.73,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 27.5,
+          "p95_ms": 40.3,
+          "p99_ms": 54.2,
+          "max_ms": 66.3,
+          "status": {
+            "200": 513
+          }
+        },
+        {
+          "endpoint": "GET /api/wrong",
+          "count": 282,
+          "rps": 35.03,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 26.5,
+          "p95_ms": 40.0,
+          "p99_ms": 64.1,
+          "max_ms": 66.5,
+          "status": {
+            "200": 282
+          }
+        },
+        {
+          "endpoint": "GET /api/domains",
+          "count": 229,
+          "rps": 28.45,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 25.6,
+          "p95_ms": 37.5,
+          "p99_ms": 58.2,
+          "max_ms": 64.1,
+          "status": {
+            "200": 229
+          }
+        },
+        {
+          "endpoint": "GET /api/stats",
+          "count": 228,
+          "rps": 28.33,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 30.8,
+          "p95_ms": 54.6,
+          "p99_ms": 65.8,
+          "max_ms": 81.5,
+          "status": {
+            "200": 228
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 196,
+          "rps": 24.35,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 28.3,
+          "p95_ms": 47.6,
+          "p99_ms": 68.9,
+          "max_ms": 70.6,
+          "status": {
+            "200": 196
+          }
+        },
+        {
+          "endpoint": "GET /api/meta",
+          "count": 187,
+          "rps": 23.23,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 27.3,
+          "p95_ms": 39.5,
+          "p99_ms": 60.5,
+          "max_ms": 68.0,
+          "status": {
+            "200": 187
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 3,
+      "concurrency": 20,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.09,
+      "requests": 2552,
+      "rps": 315.59,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 5122642,
+      "throughput_mb_s": 0.6,
+      "p50_ms": 61.7,
+      "p90_ms": 75.7,
+      "p95_ms": 84.1,
+      "p99_ms": 115.3,
+      "max_ms": 141.0,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849345689,
+      "ended_at": 1797849353775,
+      "endpoints": [
+        {
+          "endpoint": "GET /api/questions",
+          "count": 1022,
+          "rps": 126.39,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 63.0,
+          "p95_ms": 82.0,
+          "p99_ms": 115.3,
+          "max_ms": 126.4,
+          "status": {
+            "200": 1022
+          }
+        },
+        {
+          "endpoint": "GET /api/questions/{seq}",
+          "count": 491,
+          "rps": 60.72,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 60.4,
+          "p95_ms": 84.8,
+          "p99_ms": 115.7,
+          "max_ms": 119.4,
+          "status": {
+            "200": 491
+          }
+        },
+        {
+          "endpoint": "GET /api/wrong",
+          "count": 278,
+          "rps": 34.38,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 60.8,
+          "p95_ms": 84.1,
+          "p99_ms": 115.3,
+          "max_ms": 120.0,
+          "status": {
+            "200": 278
+          }
+        },
+        {
+          "endpoint": "GET /api/domains",
+          "count": 253,
+          "rps": 31.29,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 59.3,
+          "p95_ms": 78.6,
+          "p99_ms": 102.8,
+          "max_ms": 114.4,
+          "status": {
+            "200": 253
+          }
+        },
+        {
+          "endpoint": "GET /api/stats",
+          "count": 199,
+          "rps": 24.61,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 64.8,
+          "p95_ms": 94.9,
+          "p99_ms": 137.0,
+          "max_ms": 141.0,
+          "status": {
+            "200": 199
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 159,
+          "rps": 19.66,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 62.5,
+          "p95_ms": 84.7,
+          "p99_ms": 121.2,
+          "max_ms": 125.6,
+          "status": {
+            "200": 159
+          }
+        },
+        {
+          "endpoint": "GET /api/meta",
+          "count": 150,
+          "rps": 18.55,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 58.6,
+          "p95_ms": 74.2,
+          "p99_ms": 104.4,
+          "max_ms": 112.3,
+          "status": {
+            "200": 150
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 4,
+      "concurrency": 40,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.19,
+      "requests": 2595,
+      "rps": 316.99,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 5145924,
+      "throughput_mb_s": 0.6,
+      "p50_ms": 121.0,
+      "p90_ms": 149.8,
+      "p95_ms": 176.9,
+      "p99_ms": 208.6,
+      "max_ms": 227.9,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849353865,
+      "ended_at": 1797849362052,
+      "endpoints": [
+        {
+          "endpoint": "GET /api/questions",
+          "count": 1026,
+          "rps": 125.33,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 122.2,
+          "p95_ms": 185.9,
+          "p99_ms": 209.3,
+          "max_ms": 227.9,
+          "status": {
+            "200": 1026
+          }
+        },
+        {
+          "endpoint": "GET /api/questions/{seq}",
+          "count": 539,
+          "rps": 65.84,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 120.0,
+          "p95_ms": 175.1,
+          "p99_ms": 206.4,
+          "max_ms": 226.3,
+          "status": {
+            "200": 539
+          }
+        },
+        {
+          "endpoint": "GET /api/wrong",
+          "count": 251,
+          "rps": 30.66,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 118.2,
+          "p95_ms": 183.7,
+          "p99_ms": 207.2,
+          "max_ms": 219.3,
+          "status": {
+            "200": 251
+          }
+        },
+        {
+          "endpoint": "GET /api/domains",
+          "count": 228,
+          "rps": 27.85,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 117.9,
+          "p95_ms": 182.8,
+          "p99_ms": 207.7,
+          "max_ms": 210.6,
+          "status": {
+            "200": 228
+          }
+        },
+        {
+          "endpoint": "GET /api/stats",
+          "count": 217,
+          "rps": 26.51,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 125.7,
+          "p95_ms": 166.5,
+          "p99_ms": 214.7,
+          "max_ms": 219.0,
+          "status": {
+            "200": 217
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 174,
+          "rps": 21.25,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 121.5,
+          "p95_ms": 175.5,
+          "p99_ms": 208.6,
+          "max_ms": 209.3,
+          "status": {
+            "200": 174
+          }
+        },
+        {
+          "endpoint": "GET /api/meta",
+          "count": 160,
+          "rps": 19.54,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 117.5,
+          "p95_ms": 148.4,
+          "p99_ms": 195.9,
+          "max_ms": 204.8,
+          "status": {
+            "200": 160
+          }
+        }
+      ],
+      "passed": true
+    },
+    {
+      "stage": 5,
+      "concurrency": 80,
+      "duration_sec": 8.0,
+      "elapsed_sec": 8.25,
+      "requests": 2842,
+      "rps": 344.64,
+      "errors": 0,
+      "error_rate": 0.0,
+      "bytes": 5494694,
+      "throughput_mb_s": 0.64,
+      "p50_ms": 228.6,
+      "p90_ms": 268.6,
+      "p95_ms": 283.7,
+      "p99_ms": 319.5,
+      "max_ms": 332.2,
+      "error_kinds": {},
+      "aborted": false,
+      "abort_reason": "",
+      "started_at": 1797849362209,
+      "ended_at": 1797849370455,
+      "endpoints": [
+        {
+          "endpoint": "GET /api/questions",
+          "count": 1097,
+          "rps": 133.03,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 230.4,
+          "p95_ms": 283.1,
+          "p99_ms": 320.3,
+          "max_ms": 332.2,
+          "status": {
+            "200": 1097
+          }
+        },
+        {
+          "endpoint": "GET /api/questions/{seq}",
+          "count": 537,
+          "rps": 65.12,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 226.8,
+          "p95_ms": 289.2,
+          "p99_ms": 316.3,
+          "max_ms": 325.9,
+          "status": {
+            "200": 537
+          }
+        },
+        {
+          "endpoint": "GET /api/wrong",
+          "count": 296,
+          "rps": 35.89,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 227.2,
+          "p95_ms": 282.4,
+          "p99_ms": 319.6,
+          "max_ms": 325.9,
+          "status": {
+            "200": 296
+          }
+        },
+        {
+          "endpoint": "GET /api/domains",
+          "count": 269,
+          "rps": 32.62,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 225.5,
+          "p95_ms": 290.2,
+          "p99_ms": 318.8,
+          "max_ms": 327.9,
+          "status": {
+            "200": 269
+          }
+        },
+        {
+          "endpoint": "GET /api/stats",
+          "count": 231,
+          "rps": 28.01,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 232.2,
+          "p95_ms": 289.8,
+          "p99_ms": 318.0,
+          "max_ms": 326.7,
+          "status": {
+            "200": 231
+          }
+        },
+        {
+          "endpoint": "GET /api/exams",
+          "count": 226,
+          "rps": 27.41,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 228.8,
+          "p95_ms": 272.7,
+          "p99_ms": 319.8,
+          "max_ms": 326.8,
+          "status": {
+            "200": 226
+          }
+        },
+        {
+          "endpoint": "GET /api/meta",
+          "count": 186,
+          "rps": 22.56,
+          "errors": 0,
+          "error_rate": 0.0,
+          "p50_ms": 225.6,
+          "p95_ms": 285.2,
+          "p99_ms": 321.9,
+          "max_ms": 326.4,
+          "status": {
+            "200": 186
+          }
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "health": {
+    "samples": 27,
+    "ok": 27,
+    "fails": 0,
+    "max_consecutive_fails": 0,
+    "p50_ms": 5.5,
+    "p95_ms": 235.4,
+    "max_ms": 241.4,
+    "abort_tripped": false
+  },
+  "cleanup": {
+    "devices": 80,
+    "ok": 80,
+    "failed": 0,
+    "skipped": false
+  },
+  "ceiling": {
+    "sustainable_concurrency": 80,
+    "rps": 344.64,
+    "p95_ms": 283.7,
+    "note": "最高档位并发 80 仍通过护栏，未探测到拐点，可继续提高 --stages 上限。 饱和信号：并发 5→10，RPS 仅 +1% 而 p95 ×1.7。"
+  }
+}
