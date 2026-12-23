@@ -3,6 +3,7 @@
 // - 其余分片由 /api/exam/{id}/questions 按需拉取，预取相邻分片；
 // - 已下载分片写入 IndexedDB，离线时可继续查看已缓存题目；
 // - 后台空闲时按顺序低速预取整卷，不阻塞首题与交互。
+import { getBankId } from './bank.js'
 import { apiFetch, getDeviceId } from './device.js'
 
 export const CHUNK_SIZE = 20
@@ -46,16 +47,20 @@ function idbPut(key, value) {
     } catch (e) { /* 配额/隐私模式忽略，不影响在线流程 */ }
   }).catch(() => {})
 }
-export function clearChunkCache(keepExamId) {
+export function clearChunkCache(keepExamId, allBanks = false) {
+  const bank = getBankId()
+  const prefix = bank + ':'
+  const keep = keepExamId ? `${bank}:${keepExamId}:` : ''
   openDb().then((db) => {
     if (!db) return
     try {
       const store = db.transaction(STORE, 'readwrite').objectStore(STORE)
       const req = store.getAllKeys()
       req.onsuccess = () => {
-        const keep = keepExamId ? String(keepExamId) + ':' : ''
         for (const k of req.result || []) {
-          if (!keep || !String(k).startsWith(keep)) {
+          const s = String(k)
+          if (!allBanks && !s.startsWith(prefix)) continue  // 不触碰其它题库的缓存
+          if (!keep || !s.startsWith(keep)) {
             try { store.delete(k) } catch (e) { /* ignore */ }
           }
         }
@@ -103,7 +108,7 @@ export function fetchChunk(exam, offset, { force = false } = {}) {
   const size = exam.chunk_size || CHUNK_SIZE
   offset = Math.max(0, Math.floor(offset / size) * size)
   if (!force && chunkLoaded(exam, offset, size)) return Promise.resolve(true)
-  const key = `${exam.exam_id}:${offset}:${size}`
+  const key = `${getBankId()}:${exam.exam_id}:${offset}:${size}`
   if (inflight.has(key)) return inflight.get(key)
   const task = (async () => {
     if (!force) {

@@ -8,8 +8,9 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY backend/main.py backend/config.py backend/db.py backend/models.py backend/security.py ./
+COPY backend/main.py backend/config.py backend/db.py backend/bank_ctx.py backend/models.py backend/security.py ./
 COPY backend/routers ./routers
+COPY backend/banks ./banks
 COPY backend/questions.json ./
 RUN mkdir -p /app/data
 EXPOSE 8000

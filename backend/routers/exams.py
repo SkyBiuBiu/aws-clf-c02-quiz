@@ -1,18 +1,16 @@
 # -*- coding: utf-8 -*-
-"""路由：组卷、取卷、交卷、考试历史与详情"""
-import random, time, uuid
+"""路由：组卷、取卷、交卷、考试历史与详情（按当前题库隔离）"""
+import random
+import time
+import uuid
 from datetime import datetime
+
 from fastapi import APIRouter, HTTPException
 
-from config import (
-    APP_VERSION, QUESTIONS, QMAP, DOMAIN_NAMES, EXAM_CHUNK_SIZE,
-    _norm, _question_public, _question_with_answer,
-)
-from db import _db, _now, _last_map, _save_answer_record
-from models import (
-    SubmitIn, ExamCreateIn, ExamSubmitIn, ExamAnswerIn, DeviceIn,
-    RecordIdsIn, WrongClearIn, WrongRestoreIn, RecordsClearIn,
-)
+from bank_ctx import current_bank, get_bank_id
+from config import EXAM_CHUNK_SIZE, _norm, _question_public, _question_with_answer
+from db import _db, _last_map, _now, _save_answer_record
+from models import ExamAnswerIn, ExamCreateIn, ExamSubmitIn, DeviceIn
 
 router = APIRouter()
 
@@ -25,7 +23,8 @@ def _serialize_question(q: dict, mode: str) -> dict:
 def _exam_payload(exam, seqs: list, mode: str, offset: int = 0):
     """分片返回题目：只下发 offset 起始的 EXAM_CHUNK_SIZE 题，其余由分片接口按需获取"""
     chunk_seqs = seqs[offset:offset + EXAM_CHUNK_SIZE]
-    questions = [_serialize_question(QMAP[s], mode) for s in chunk_seqs if s in QMAP]
+    qmap = current_bank()["qmap"]
+    questions = [_serialize_question(qmap[s], mode) for s in chunk_seqs if s in qmap]
     return {"seqs": seqs, "chunk_size": EXAM_CHUNK_SIZE, "offset": offset, "questions": questions}
 
 
@@ -33,6 +32,9 @@ def _exam_payload(exam, seqs: list, mode: str, offset: int = 0):
 def exam_create(inp: ExamCreateIn):
     """创建试卷：范围/考域/顺序/只刷未做/只刷错题。
     背题/练习模式返回题目（含答案与解析，供即时反馈），考试模式不含答案，落 exams/exam_items"""
+    bank = get_bank_id()
+    b = current_bank()
+    qmap = b["qmap"]
     mode = inp.mode if inp.mode in ("exam", "practice", "recite") else "exam"
     is_recite = mode == "recite"
     now = _now()
@@ -44,21 +46,21 @@ def exam_create(inp: ExamCreateIn):
         if inp.seqs:
             # 指定题号（错题重练）：按给定顺序，过滤掉不存在或已掌握的题
             mastered = {r["seq"] for r in c.execute(
-                "SELECT seq FROM mastered WHERE device_id=?", (inp.device_id,))}
-            picked = [QMAP[s] for s in inp.seqs if s in QMAP and s not in mastered]
+                "SELECT seq FROM mastered WHERE bank_id=? AND device_id=?", (bank, inp.device_id))}
+            picked = [qmap[s] for s in inp.seqs if s in qmap and s not in mastered]
             order = "given"
             only = "seqs"
             scope = inp.scope or "错题重练"
         else:
-            pool = [q for q in QUESTIONS if not inp.domain or q.get("domain") == inp.domain]
+            pool = [q for q in b["questions"] if not inp.domain or q.get("domain") == inp.domain]
             only = inp.only if inp.only in ("unanswered", "wrong") else "all"
             if only != "all":
-                last = _last_map(c, inp.device_id)
+                last = _last_map(c, inp.device_id, bank)
                 if only == "unanswered":
                     pool = [q for q in pool if q["seq"] not in last]
                 else:
                     mastered = {r["seq"] for r in c.execute(
-                        "SELECT seq FROM mastered WHERE device_id=?", (inp.device_id,))}
+                        "SELECT seq FROM mastered WHERE bank_id=? AND device_id=?", (bank, inp.device_id))}
                     pool = [q for q in pool if last.get(q["seq"]) == 0 and q["seq"] not in mastered]
             if not pool:
                 raise HTTPException(400, "当前筛选条件下没有可组卷的题目")
@@ -88,9 +90,9 @@ def exam_create(inp: ExamCreateIn):
         count = len(picked)
         exam_id = uuid.uuid4().hex
         c.execute(
-            "INSERT INTO exams(exam_id,device_id,scope,mode,total,duration_sec,limit_min,started_at,expires_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?)",
-            (exam_id, inp.device_id, scope, mode, count, 0,
+            "INSERT INTO exams(bank_id,exam_id,device_id,scope,mode,total,duration_sec,limit_min,started_at,expires_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (bank, exam_id, inp.device_id, scope, mode, count, 0,
              limit_min if limit_min > 0 else None, now, expires_at))
         for q in picked:
             c.execute(
@@ -99,7 +101,7 @@ def exam_create(inp: ExamCreateIn):
 
     seqs = [q["seq"] for q in picked]
     result = {
-        "exam_id": exam_id, "mode": mode, "total": count,
+        "exam_id": exam_id, "bank": bank, "mode": mode, "total": count,
         "limit_min": limit_min if limit_min > 0 else None,
         "domain": inp.domain, "order": order, "only": only, "scope": scope,
         "started_at": now, "expires_at": expires_at,
@@ -111,10 +113,11 @@ def exam_create(inp: ExamCreateIn):
 @router.get("/api/exam/{exam_id}/questions")
 def exam_questions(exam_id: str, device_id: str, offset: int = 0, limit: int = EXAM_CHUNK_SIZE):
     """按偏移分片取题（稀疏加载/离线缓存用）：背题/练习含答案与解析，考试模式不含答案"""
+    bank = get_bank_id()
     offset = max(0, int(offset))
     limit = min(50, max(1, int(limit)))
     with _db() as c:
-        exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
+        exam = c.execute("SELECT * FROM exams WHERE bank_id=? AND exam_id=?", (bank, exam_id)).fetchone()
         if not exam:
             raise HTTPException(404, "试卷不存在")
         if exam["device_id"] != device_id:
@@ -123,9 +126,10 @@ def exam_questions(exam_id: str, device_id: str, offset: int = 0, limit: int = E
             "SELECT seq FROM exam_items WHERE exam_id=? ORDER BY rowid LIMIT ? OFFSET ?",
             (exam_id, limit, offset)).fetchall()
         total = exam["total"]
-    questions = [_serialize_question(QMAP[r["seq"]], exam["mode"])
-                 for r in rows if r["seq"] in QMAP]
-    return {"exam_id": exam_id, "mode": exam["mode"], "offset": offset,
+    qmap = current_bank()["qmap"]
+    questions = [_serialize_question(qmap[r["seq"]], exam["mode"])
+                 for r in rows if r["seq"] in qmap]
+    return {"exam_id": exam_id, "bank": bank, "mode": exam["mode"], "offset": offset,
             "limit": limit, "total": total, "questions": questions}
 
 
@@ -133,8 +137,9 @@ def exam_questions(exam_id: str, device_id: str, offset: int = 0, limit: int = E
 def exam_paper(exam_id: str, device_id: str):
     """取回未交卷试卷（刷新/关闭页面后恢复答题用）：结构同 create（元数据 + seqs + 首片题目）；
     背题/练习模式含答案与解析，考试模式不含答案"""
+    bank = get_bank_id()
     with _db() as c:
-        exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
+        exam = c.execute("SELECT * FROM exams WHERE bank_id=? AND exam_id=?", (bank, exam_id)).fetchone()
         if not exam:
             raise HTTPException(404, "试卷不存在")
         if exam["device_id"] != device_id:
@@ -143,9 +148,10 @@ def exam_paper(exam_id: str, device_id: str):
             raise HTTPException(400, "该试卷已提交")
         rows = c.execute(
             "SELECT seq FROM exam_items WHERE exam_id=? ORDER BY rowid", (exam_id,)).fetchall()
-    seqs = [r["seq"] for r in rows if r["seq"] in QMAP]
+    qmap = current_bank()["qmap"]
+    seqs = [r["seq"] for r in rows if r["seq"] in qmap]
     result = {
-        "exam_id": exam_id, "mode": exam["mode"], "total": exam["total"],
+        "exam_id": exam_id, "bank": bank, "mode": exam["mode"], "total": exam["total"],
         "limit_min": exam["limit_min"], "domain": "",
         "scope": exam["scope"],
         "started_at": exam["started_at"], "expires_at": exam["expires_at"],
@@ -160,8 +166,9 @@ def exam_answer(inp: ExamAnswerIn):
     - 已作答：写入/更新 records，答错同步清除 mastered 标记（可回流错题本）；
     - 仅查看解析（未作答，viewed_explain=True）：只标记 exam_items.viewed_explain，
       不写入 records、不计入错题本。"""
+    bank = get_bank_id()
     with _db() as c:
-        exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (inp.exam_id,)).fetchone()
+        exam = c.execute("SELECT * FROM exams WHERE bank_id=? AND exam_id=?", (bank, inp.exam_id)).fetchone()
         if not exam:
             raise HTTPException(404, "试卷不存在")
         if exam["device_id"] != inp.device_id:
@@ -183,19 +190,19 @@ def exam_answer(inp: ExamAnswerIn):
                 "UPDATE exam_items SET user_answer=?,is_correct=?,viewed_explain=? WHERE exam_id=? AND seq=?",
                 (user, ok, 1 if inp.viewed_explain else 0, inp.exam_id, inp.seq))
             _save_answer_record(c, inp.device_id, inp.seq, user, correct, ok,
-                                "practice", inp.exam_id, _now())
+                                "practice", inp.exam_id, _now(), bank)
         elif inp.viewed_explain:
             c.execute(
                 "UPDATE exam_items SET user_answer='',is_correct=0,viewed_explain=1 WHERE exam_id=? AND seq=?",
                 (inp.exam_id, inp.seq))
-            c.execute("DELETE FROM records WHERE device_id=? AND exam_id=? AND seq=?",
-                      (inp.device_id, inp.exam_id, inp.seq))
+            c.execute("DELETE FROM records WHERE bank_id=? AND device_id=? AND exam_id=? AND seq=?",
+                      (bank, inp.device_id, inp.exam_id, inp.seq))
         else:
             c.execute(
                 "UPDATE exam_items SET user_answer='',is_correct=NULL,viewed_explain=0 WHERE exam_id=? AND seq=?",
                 (inp.exam_id, inp.seq))
-            c.execute("DELETE FROM records WHERE device_id=? AND exam_id=? AND seq=?",
-                      (inp.device_id, inp.exam_id, inp.seq))
+            c.execute("DELETE FROM records WHERE bank_id=? AND device_id=? AND exam_id=? AND seq=?",
+                      (bank, inp.device_id, inp.exam_id, inp.seq))
     return {"ok": True, "seq": inp.seq, "correct": bool(ok), "user_answer": user,
             "correct_answer": correct, "viewed_explain": bool(inp.viewed_explain),
             "empty": not user}
@@ -204,8 +211,9 @@ def exam_answer(inp: ExamAnswerIn):
 @router.post("/api/exam/submit")
 def exam_submit(inp: ExamSubmitIn):
     """交卷：批量判分 + 落库 + 返回成绩单（含每题解析）"""
+    bank = get_bank_id()
     with _db() as c:
-        exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (inp.exam_id,)).fetchone()
+        exam = c.execute("SELECT * FROM exams WHERE bank_id=? AND exam_id=?", (bank, inp.exam_id)).fetchone()
         if not exam:
             raise HTTPException(404, "试卷不存在")
         if exam["device_id"] != inp.device_id:
@@ -227,6 +235,7 @@ def exam_submit(inp: ExamSubmitIn):
         started_dt = datetime.strptime(exam["started_at"], "%Y-%m-%d %H:%M:%S")
         duration = max(0, int((now_dt - started_dt).total_seconds()))
         rec_mode = exam["mode"] if exam["mode"] in ("exam", "practice") else "exam"
+        qmap = current_bank()["qmap"]
 
         correct_cnt = 0
         results = []
@@ -242,17 +251,18 @@ def exam_submit(inp: ExamSubmitIn):
             if user:
                 # 已作答题写入 records（同卷同题幂等），答错同步清除「已掌握」使其回到错题本
                 _save_answer_record(c, inp.device_id, seq, user, correct, ok,
-                                    rec_mode, inp.exam_id, submitted_at)
+                                    rec_mode, inp.exam_id, submitted_at, bank)
             else:
                 # 未作答：仅计 0 分，不写入 records、不进入错题本；清理可能存在的旧同步记录
                 c.execute(
-                    "DELETE FROM records WHERE device_id=? AND exam_id=? AND seq=?",
-                    (inp.device_id, inp.exam_id, seq))
-            q = QMAP.get(seq, {})
+                    "DELETE FROM records WHERE bank_id=? AND device_id=? AND exam_id=? AND seq=?",
+                    (bank, inp.device_id, inp.exam_id, seq))
+            q = qmap.get(seq, {})
             results.append({
                 "seq": seq, "user_answer": user, "correct_answer": correct,
                 "correct": bool(ok), "explain": q.get("explain", ""),
-                "stem": q.get("stem", ""), "domain": q.get("domain", "D3"),
+                "stem": q.get("stem", ""),
+                "domain": q.get("domain", current_bank()["default_domain"]),
                 "multi": len(correct) > 1,
                 "options": [{"label": L, "text": t} for L, t in q.get("options", [])],
             })
@@ -264,7 +274,7 @@ def exam_submit(inp: ExamSubmitIn):
     total = exam["total"]
     rate = round(correct_cnt / total * 100, 1) if total else 0.0
     return {
-        "exam_id": inp.exam_id, "total": total, "correct": correct_cnt,
+        "exam_id": inp.exam_id, "bank": bank, "total": total, "correct": correct_cnt,
         "rate": rate, "passed": rate >= 70.0,
         "duration_sec": duration, "submitted_at": submitted_at,
         "results": results,
@@ -273,30 +283,35 @@ def exam_submit(inp: ExamSubmitIn):
 
 @router.get("/api/exams")
 def exams(device_id: str, page: int = 1, size: int = 20):
-    """考试历史列表（只含已交卷的，未交卷/已放弃的不出现）"""
+    """考试历史列表（只含当前题库已交卷的，未交卷/已放弃的不出现）"""
+    bank = get_bank_id()
     page = max(1, page); size = min(100, max(1, size))
     with _db() as c:
-        total = c.execute("SELECT COUNT(*) FROM exams WHERE device_id=? AND submitted_at IS NOT NULL "
-                          "AND mode != 'recite'", (device_id,)).fetchone()[0]
+        total = c.execute("SELECT COUNT(*) FROM exams WHERE bank_id=? AND device_id=? "
+                          "AND submitted_at IS NOT NULL AND mode != 'recite'",
+                          (bank, device_id)).fetchone()[0]
         rows = c.execute(
             "SELECT exam_id,scope,mode,total,correct,duration_sec,limit_min,started_at,submitted_at "
-            "FROM exams WHERE device_id=? AND submitted_at IS NOT NULL AND mode != 'recite' "
+            "FROM exams WHERE bank_id=? AND device_id=? AND submitted_at IS NOT NULL AND mode != 'recite' "
             "ORDER BY submitted_at DESC, rowid DESC LIMIT ? OFFSET ?",
-            (device_id, size, (page - 1) * size)).fetchall()
+            (bank, device_id, size, (page - 1) * size)).fetchall()
     return {"total": total, "page": page, "size": size, "items": [dict(r) for r in rows]}
 
 
 @router.delete("/api/exams/{exam_id}")
 def exam_delete(exam_id: str, device_id: str):
     """删除一次历史考试：连带删除它产生的答题记录（records.exam_id 关联）"""
+    bank = get_bank_id()
     with _db() as c:
-        row = c.execute("SELECT device_id FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
+        row = c.execute("SELECT device_id FROM exams WHERE bank_id=? AND exam_id=?",
+                        (bank, exam_id)).fetchone()
         if not row:
             raise HTTPException(404, "试卷不存在")
         if row["device_id"] != device_id:
             raise HTTPException(403, "设备不匹配")
         rec_del = c.execute(
-            "DELETE FROM records WHERE device_id=? AND exam_id=?", (device_id, exam_id)).rowcount
+            "DELETE FROM records WHERE bank_id=? AND device_id=? AND exam_id=?",
+            (bank, device_id, exam_id)).rowcount
         c.execute("DELETE FROM exam_items WHERE exam_id=?", (exam_id,))
         c.execute("DELETE FROM exams WHERE exam_id=?", (exam_id,))
     return {"ok": True, "deleted_records": rec_del}
@@ -304,24 +319,28 @@ def exam_delete(exam_id: str, device_id: str):
 
 @router.post("/api/exams/clear")
 def exams_clear(inp: DeviceIn):
-    """清空该设备全部历史考试：连带删除对应答题记录"""
+    """清空当前题库该设备全部历史考试：连带删除对应答题记录"""
+    bank = get_bank_id()
     with _db() as c:
         rec_del = c.execute(
-            "DELETE FROM records WHERE device_id=? AND (exam_id IN "
-            "(SELECT exam_id FROM exams WHERE device_id=?) OR (mode='exam' AND exam_id IS NULL))",
-            (inp.device_id, inp.device_id)).rowcount
+            "DELETE FROM records WHERE bank_id=? AND device_id=? AND (exam_id IN "
+            "(SELECT exam_id FROM exams WHERE bank_id=? AND device_id=?) OR (mode='exam' AND exam_id IS NULL))",
+            (bank, inp.device_id, bank, inp.device_id)).rowcount
         c.execute(
-            "DELETE FROM exam_items WHERE exam_id IN (SELECT exam_id FROM exams WHERE device_id=?)",
-            (inp.device_id,))
-        n = c.execute("DELETE FROM exams WHERE device_id=?", (inp.device_id,)).rowcount
+            "DELETE FROM exam_items WHERE exam_id IN "
+            "(SELECT exam_id FROM exams WHERE bank_id=? AND device_id=?)",
+            (bank, inp.device_id))
+        n = c.execute("DELETE FROM exams WHERE bank_id=? AND device_id=?",
+                      (bank, inp.device_id)).rowcount
     return {"ok": True, "deleted_exams": n, "deleted_records": rec_del}
 
 
 @router.get("/api/exams/{exam_id}")
 def exam_detail(exam_id: str, device_id: str):
     """某次考试详情：每题作答 + 对错（仅已交卷）"""
+    bank = get_bank_id()
     with _db() as c:
-        exam = c.execute("SELECT * FROM exams WHERE exam_id=?", (exam_id,)).fetchone()
+        exam = c.execute("SELECT * FROM exams WHERE bank_id=? AND exam_id=?", (bank, exam_id)).fetchone()
         if not exam:
             raise HTTPException(404, "试卷不存在")
         if exam["device_id"] != device_id:
@@ -331,13 +350,14 @@ def exam_detail(exam_id: str, device_id: str):
         rows = c.execute(
             "SELECT seq,user_answer,correct_answer,is_correct FROM exam_items WHERE exam_id=? ORDER BY rowid",
             (exam_id,)).fetchall()
+    qmap = current_bank()["qmap"]
     items = []
     for r in rows:
         d = dict(r)
-        q = QMAP.get(d["seq"], {})
+        q = qmap.get(d["seq"], {})
         d["stem"] = q.get("stem", "")
         d["explain"] = q.get("explain", "")
-        d["domain"] = q.get("domain", "D3")
+        d["domain"] = q.get("domain", current_bank()["default_domain"])
         d["options"] = [{"label": L, "text": t} for L, t in q.get("options", [])]
         items.append(d)
     return {"exam": dict(exam), "items": items}

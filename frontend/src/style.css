@@ -52,17 +52,31 @@ a { color: inherit; text-decoration: none; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 18px;
   position: sticky; top: 0; z-index: 20;
   box-shadow: 0 2px 8px rgba(0,0,0,.25);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; flex-shrink: 0; white-space: nowrap; }
 .logo {
   display: inline-flex; align-items: center; justify-content: center;
   width: 32px; height: 32px; background: var(--orange); border-radius: 8px; font-size: 20px;
 }
-.topbar nav { display: flex; gap: 22px; font-size: 14px; }
+.topbar nav { display: flex; gap: 22px; font-size: 14px; flex: 1 1 auto; justify-content: center; min-width: 0; white-space: nowrap; }
 .topbar nav a { opacity: .85; transition: opacity .15s; }
 .topbar nav a.router-link-exact-active, .topbar nav a.bank-on { opacity: 1; color: #ffb84d; }
+/* 顶栏题库切换下拉（深色顶栏上的浅色控件） */
+.bank-switch { margin-left: auto; display: flex; align-items: center; flex-shrink: 0; }
+.bank-select { width: 152px; }
+.bank-select.arco-select-view,
+.bank-select .arco-select-view {
+  background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.26);
+  color: #fff; border-radius: 8px;
+}
+.bank-select.arco-select-view:hover,
+.bank-select .arco-select-view:hover { background: rgba(255,255,255,.22); }
+.bank-select .arco-select-view-value,
+.bank-select .arco-select-view-arrow-icon,
+.bank-select .arco-select-suffix-icon { color: #fff; }
 
 .main { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; min-height: calc(100vh - 120px); }
 /* 答题界面两栏布局放宽容器；答题时隐藏页脚 */
@@ -220,6 +234,17 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .domain-tile.d2 { --c: #56b2ff; --tint: rgba(86,178,255,.15); }
 .domain-tile.d3 { --c: #46d6a4; --tint: rgba(70,214,164,.14); }
 .domain-tile.d4 { --c: #b39cff; --tint: rgba(179,156,255,.16); }
+.domain-tile.s1 { --c: #ff9a2e; --tint: rgba(255,154,46,.16); }
+.domain-tile.s2 { --c: #56b2ff; --tint: rgba(86,178,255,.15); }
+.domain-tile.s3 { --c: #46d6a4; --tint: rgba(70,214,164,.14); }
+.domain-tile.s4 { --c: #b39cff; --tint: rgba(179,156,255,.16); }
+.domain-tile.s5 { --c: #ff7a9a; --tint: rgba(255,122,154,.15); }
+/* SOA-C03 五域：桌面端一行 5 列，名称允许两行完整展示 */
+.domain-grid.domains-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.domain-grid.domains-5 .dt-name {
+  white-space: normal; line-height: 1.35; min-height: 2.7em;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .dt-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .dt-code {
   display: inline-flex; align-items: center; gap: 6px;
@@ -565,10 +590,16 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
   .logo { width: 30px; height: 30px; font-size: 18px; }
   .brand span:last-child { display: none; }
   .topbar nav {
-    gap: 12px; font-size: 12.5px; white-space: nowrap; overflow-x: auto;
+    gap: 10px; font-size: 12.5px; white-space: nowrap; overflow-x: auto;
     -webkit-overflow-scrolling: touch; scrollbar-width: none;
   }
   .topbar nav::-webkit-scrollbar { display: none; }
+  .topbar { gap: 8px; }
+  .topbar nav { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+  .bank-select { width: 128px; }
+  .bank-select.arco-select-view { padding-left: 8px; padding-right: 6px; }
+  .bank-select .arco-select-view-value { font-size: 12.5px; }
+  .domain-grid.domains-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   .main { padding: 12px 10px 40px; }
   .main:has(.exam-shell) { padding-left: 8px; padding-right: 8px; }

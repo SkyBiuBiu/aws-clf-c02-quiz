@@ -1,3 +1,5 @@
+import { getBankId } from './bank.js'
+
 // 匿名设备 ID：localStorage 持久化，用于区分答题记录归属
 export function getDeviceId() {
   let id = localStorage.getItem('aws_quiz_device_id')
@@ -63,18 +65,41 @@ function rebuildWithCurrentDevice(input, init, did) {
   return { input: url, init: { ...init, body } }
 }
 
-// 统一 API 请求：自动携带同源 Cookie；
+// 自动把当前题库注入 query 与 JSON body，让所有路由共享同一 bank 上下文
+function injectBank(input, init) {
+  const bid = getBankId()
+  let url = input
+  if (typeof input === 'string') {
+    const q = input.indexOf('?')
+    const base = q < 0 ? input : input.slice(0, q)
+    const params = new URLSearchParams(q < 0 ? '' : input.slice(q + 1))
+    params.set('bank', bid)
+    url = base + '?' + params.toString()
+  }
+  let opts = { credentials: 'same-origin', ...(init || {}) }
+  if (typeof opts.body === 'string') {
+    try {
+      const d = JSON.parse(opts.body)
+      if (d && typeof d === 'object' && !Array.isArray(d)) {
+        opts = { ...opts, body: JSON.stringify({ ...d, bank: bid }) }
+      }
+    } catch (_) { /* 非 JSON 请求体保持原样 */ }
+  }
+  return { input: url, opts }
+}
+
+// 统一 API 请求：自动携带同源 Cookie 与当前题库 bank；
 // 401（凭证缺失/失效）重新认领并重试一次；403 且本地设备 ID 已更新则按新 ID 重试一次
 export async function apiFetch(input, init) {
   await ensureDeviceClaimed()
-  const opts = { credentials: 'same-origin', ...(init || {}) }
-  let r = await fetch(input, opts)
+  const { input: url, opts } = injectBank(input, init)
+  let r = await fetch(url, opts)
   if (r.status === 401) {
     await ensureDeviceClaimed(true)
-    const next = rebuildWithCurrentDevice(input, opts, getDeviceId())
-    r = await fetch(next ? next.input : input, next ? next.init : opts)
+    const next = rebuildWithCurrentDevice(url, opts, getDeviceId())
+    r = await fetch(next ? next.input : url, next ? next.init : opts)
   } else if (r.status === 403) {
-    const next = rebuildWithCurrentDevice(input, opts, getDeviceId())
+    const next = rebuildWithCurrentDevice(url, opts, getDeviceId())
     if (next) r = await fetch(next.input, next.init)
   }
   return r

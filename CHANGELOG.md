@@ -232,3 +232,21 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
   - 错题本「重练当前页错题」交接改为在首页 setup 阶段同步消费 `sessionStorage` 直接进入答题，不再等待 `/api/meta`、`/api/domains` 返回。
   - 前端页面不再持有设备 ID 静态快照，请求时实时读取；`apiFetch` 在 401 重新认领、403 时按最新设备 ID 重建 URL 与 JSON 请求体重试一次。
 - **测试与验证**：新增 12 项后端用例（错题回流、未作答排除、已掌握列表、状态口径、分片接口与校验、逐题落库幂等/清掌握、交卷对账），共 **49/49 通过**；前端 `vite build` 通过；无头浏览器实测：顺序练习首题 164ms、create 19KB、作答反馈 25.6ms、逐题落库成功、错题本标记/取消掌握与重练联动正常、答题卡跳转第 500 题 107ms、刷新恢复到第 500 题；移动端触屏点选后下一题选项无悬停残留、左滑切题正常。
+
+## 十八、v1.0.23 多题库（CLF-C02 + SOA-C03）与数据隔离、顶栏下拉切换
+
+- **题库数据**：新增 `backend/banks/soa-c03.json`（219 题，由 `soa-c03-word/questions_final.json` 经 `backend/tools/build_soa_bank.py` 生成），覆盖 SOA-C03 官方 5 大内容领域 `S1–S5`（PDF 显式章节标记 14 题优先，其余 205 题按关键词加权归类：S1 49 / S2 27 / S3 31 / S4 60 / S5 52）；保留原始资料的 3 处特征（Q32 仅 3 选项、Q120 无解析、Q140/Q148/Q217 为 6 选项多选题）、18 道多选题。
+- **后端多题库架构**：
+  - 新增 `backend/banks/registry.py`（题库注册表：`clf-c02` / `soa-c03` 的 id、名称、考域字典与顺序、官方权重、考试事实、数据文件）与 `backend/bank_ctx.py`（请求级 ContextVar）；`config.py` 改为按当前题库序列化，`_norm()` 扩展为 `A–F`。
+  - `main.py` 中间件在原有设备凭证校验之外，从 query / JSON body 解析 `bank` 并注入上下文，非法 `bank` 直接 `400`；新增公开接口 `GET /api/banks`；`/api/meta`、`/api/domains`、`/health` 支持多题库（`/health` 返回各库题数）。
+  - 全部路由（questions / exams / wrong / records / meta）切换为当前题库，并按 `bank_id` 过滤与写入；`exam_create` 落 `exams.bank_id`，跨库访问试卷返回 404。
+- **数据库迁移（旧库零丢失）**：`records`、`exams` 新增 `bank_id TEXT NOT NULL DEFAULT 'clf-c02'` 与复合索引；`mastered` 主键改为 `(device_id, bank_id, seq)`（SQLite 重建表并回填）。旧库数据自动归入 `clf-c02`，幂等重跑安全。
+- **数据隔离**：同一设备在两库的答题记录、错题本、已掌握、考试历史、学习统计互不串扰；`/api/records/clear`、`/api/exams/clear`、`/api/wrong/clear` 等清理操作仅作用于当前题库。
+- **前端切换器与动态文案**：
+  - 新增 `frontend/src/bank.js`（当前题库状态：`localStorage` 持久化 + URL `?bank=` 同步 + 订阅）；`device.js` 的 `apiFetch` 自动把 `bank` 注入所有请求的 query 与 JSON body。
+  - `App.vue` 顶栏右侧新增题库下拉（`a-select`，显示当前题库名），切换时若存在进行中试卷二次确认，随后清理进行中试卷记录与全量离线分片缓存并刷新页面；品牌名、页脚题数随题库动态显示。
+  - 文案/逻辑去硬编码：`Exam.vue` 标题、考纲权重（改用 `/api/meta` 返回的 `weights`，SOA 5 列布局）、考试事实（`facts`）、快捷入口描述与默认组卷题量/时长（SOA 默认 65 题 130 分钟）全部随题库；`Questions.vue` 标题与题量动态；`ExamRunner.vue` 本地判分 `normAns` 由 `A–E` 扩到 `A–F`、快捷键 `A–F / 1–6`；`examStore.js` 的 IndexedDB 分片缓存 key 加 `bank:` 前缀并按库清理，避免跨库串缓存。
+  - 样式：`.bank-select` 深色顶栏控件样式、`.domain-tile.s1–s5` 配色与五域两行名称布局、移动端顶栏下拉宽度与导航自适应；`index.html` / `manifest.json` 站点文案改为双题库通用。
+- **构建**：`Dockerfile.api` 补齐新增的 `bank_ctx.py` 与 `banks/` 目录拷贝（避免线上 `ModuleNotFoundError`）。
+- **校验与测试**：`backend/tools/validate_questions.py` 改为多题库模式（`--bank all|clf-c02|soa-c03`），支持 3–6 选项与各库考域；`backend/tests/test_api.py` 扩充至 **55 项**（新增题库清单/元信息、双库题面与六选项判分、记录/错题/统计/掌握/清库/试卷跨库隔离、旧库迁移回填等），全部通过。
+- **验证**：`vite build` 通过；无头 Chrome 双端实测 24/24：默认 CLF 首页 → 顶栏下拉切 SOA（URL `?bank=soa-c03`、localStorage、品牌、页脚 219、5 张权重卡、130 分钟/720 分）→ 顺序练习首题即 SOA 第 1 题且进度 `1 / 219` → 题库页 219 题 → 切回 CLF（存在进行中试卷时触发确认）恢复 719 题；移动端 390px 视口下拉完整可用。六选项题 `/q/140?bank=soa-c03` 渲染 A–F，选 A/C/E 提交判分正确。

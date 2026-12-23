@@ -7,14 +7,14 @@
           <div class="hero-main">
             <div class="hero-eyebrow">
               <span class="cert-tag">AWS CERTIFIED</span>
-              <span class="eyebrow-text">Cloud Practitioner · Foundational 基础级</span>
+              <span class="eyebrow-text">{{ meta.subtitle || 'Cloud Practitioner' }} · {{ meta.level || 'Foundational 基础级' }}</span>
             </div>
-            <h1>AWS CLF-C02 模拟考试</h1>
-            <p class="hero-desc">AWS 认证云从业者备考 · {{ meta.total || 719 }} 题覆盖 4 大考域，支持全真模拟与专项练习。</p>
+            <h1>{{ meta.name || 'AWS CLF-C02' }} 模拟考试</h1>
+            <p class="hero-desc">{{ meta.title || 'AWS 认证云从业者' }}备考 · {{ meta.total || 719 }} 题覆盖 {{ (meta.weights || []).length || 4 }} 大考域，支持全真模拟与专项练习。</p>
             <div class="hero-facts">
-              <span><b>65</b> 题 <em>（50 计分 + 15 不计分）</em></span>
-              <span><b>90</b> 分钟</span>
-              <span><b>700</b> / 1000 分及格 <em>（约 70%）</em></span>
+              <span v-for="(f, i) in (meta.facts || defaultFacts)" :key="i">
+                <b>{{ f.n }}</b> {{ f.unit }}<em v-if="f.note">{{ f.note }}</em>
+              </span>
             </div>
           </div>
           <div class="hero-stats">
@@ -26,16 +26,16 @@
 
         <div class="hero-domains">
           <div class="domains-head">
-            <span class="ed-title">CLF-C02 考纲权重</span>
+            <span class="ed-title">{{ (meta.name || 'AWS CLF-C02').replace('AWS ', '') }} 考纲权重</span>
             <span class="ed-sub">官方计分占比</span>
           </div>
-          <div class="domain-grid">
-            <div v-for="d in EXAM_DOMAINS" :key="d.code" class="domain-tile" :class="d.code.toLowerCase()">
+          <div class="domain-grid" :class="{ 'domains-5': weightList.length >= 5 }">
+            <div v-for="d in weightList" :key="d.code" class="domain-tile" :class="d.code.toLowerCase()">
               <div class="dt-top">
                 <span class="dt-code"><i class="dot"></i>{{ d.code }}</span>
                 <b class="dt-pct">{{ d.pct }}%</b>
               </div>
-              <div class="dt-name">{{ d.name }}</div>
+              <div class="dt-name" :title="d.name">{{ d.name }}</div>
               <div class="dt-track"><i :style="{ width: d.pct + '%' }"></i></div>
             </div>
           </div>
@@ -59,11 +59,11 @@
       <section class="quick-row">
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('real')">
           <span class="quick-title">全真模拟</span>
-          <span class="quick-desc">65 题 · 90 分钟 · 考试模式 · 随机出题</span>
+          <span class="quick-desc">{{ meta.exam_questions || 65 }} 题 · {{ meta.exam_minutes || 90 }} 分钟 · 考试模式 · 随机出题</span>
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('seq')">
           <span class="quick-title">顺序练习</span>
-          <span class="quick-desc">719 题 · 不限时 · 练习模式 · 顺序出题</span>
+          <span class="quick-desc">{{ meta.total || 719 }} 题 · 不限时 · 练习模式 · 顺序出题</span>
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('sprint')">
           <span class="quick-title">快速练习</span>
@@ -71,7 +71,7 @@
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('recite')">
           <span class="quick-title">背题模式</span>
-          <span class="quick-desc">719 题 · 不限时 · 直接看答案解析</span>
+          <span class="quick-desc">{{ meta.total || 719 }} 题 · 不限时 · 直接看答案解析</span>
         </button>
       </section>
 
@@ -255,15 +255,19 @@ import { hydrateExam, clearChunkCache } from '../examStore.js'
 const router = useRouter()
 const dev = () => getDeviceId()
 
-// CLF-C02 四大考域官方计分权重（AWS Certified Cloud Practitioner Exam Guide）
-const EXAM_DOMAINS = [
+// 考纲权重 / 考试事实均来自 /api/meta（随题库切换），此处仅作接口返回前的兜底
+const defaultFacts = [
+  { n: '65', unit: '题', note: '（50 计分 + 15 不计分）' },
+  { n: '90', unit: '分钟', note: '' },
+  { n: '700', unit: '/ 1000 分及格', note: '（约 70%）' },
+]
+const meta = ref({})
+const weightList = computed(() => meta.value.weights || [
   { code: 'D1', name: '云概念', pct: 24 },
   { code: 'D2', name: '安全与合规', pct: 30 },
   { code: 'D3', name: '云技术和服务', pct: 34 },
   { code: 'D4', name: '计费、定价与支持', pct: 12 },
-]
-
-const meta = ref({})
+])
 const domains = ref([])
 const stats = ref({})
 const phase = ref('setup')          // setup / doing / result
@@ -423,16 +427,21 @@ function discardResume() {
 }
 
 // ===== 开始考试 =====
-const QUICK_PRESETS = {
-  real: { title: '全真模拟', desc: '65 题 · 90 分钟 · 考试模式 · 随机出题', preset: { count: 65, limit_min: 90, mode: 'exam', order: 'random', only: 'all', domain: '' } },
-  seq: { title: '顺序练习', desc: '719 题 · 不限时 · 练习模式 · 按题号顺序', preset: { count: 0, limit_min: 0, mode: 'practice', order: 'seq', only: 'all', domain: '' } },
-  sprint: { title: '快速练习', desc: '20 题 · 不限时 · 练习模式 · 随机出题', preset: { count: 20, limit_min: 0, mode: 'practice', order: 'random', only: 'all', domain: '' } },
-  recite: { title: '背题模式', desc: '719 题 · 不限时 · 直接展示正确选项与解析 · 按题号顺序', preset: { count: 0, limit_min: 0, mode: 'recite', order: 'seq', only: 'all', domain: '' } },
-}
+const QUICK_PRESETS = computed(() => {
+  const total = meta.value.total || 719
+  const qn = meta.value.exam_questions || 65
+  const mins = meta.value.exam_minutes || 90
+  return {
+    real: { title: '全真模拟', desc: `${qn} 题 · ${mins} 分钟 · 考试模式 · 随机出题`, preset: { count: qn, limit_min: mins, mode: 'exam', order: 'random', only: 'all', domain: '' } },
+    seq: { title: '顺序练习', desc: `${total} 题 · 不限时 · 练习模式 · 按题号顺序`, preset: { count: 0, limit_min: 0, mode: 'practice', order: 'seq', only: 'all', domain: '' } },
+    sprint: { title: '快速练习', desc: '20 题 · 不限时 · 练习模式 · 随机出题', preset: { count: 20, limit_min: 0, mode: 'practice', order: 'random', only: 'all', domain: '' } },
+    recite: { title: '背题模式', desc: `${total} 题 · 不限时 · 直接展示正确选项与解析 · 按题号顺序`, preset: { count: 0, limit_min: 0, mode: 'recite', order: 'seq', only: 'all', domain: '' } },
+  }
+})
 // 快捷入口统一二次确认，不直接进入刷题界面
 function quickStart(kind) {
   if (starting.value) return
-  const p = QUICK_PRESETS[kind]
+  const p = QUICK_PRESETS.value[kind]
   if (!p) return
   const tip = p.preset.mode === 'exam'
     ? '；考试模式下中途退出将不保存成绩'
@@ -674,6 +683,9 @@ onMounted(async () => {
     ])
     meta.value = m
     domains.value = d
+    // 默认组卷配置跟随当前题库的官方题量/时长（CLF 65/90，SOA-C03 65/130）
+    if (m && m.exam_questions) cfg.value.count = m.exam_questions
+    if (m && m.exam_minutes) cfg.value.limit_min = m.exam_minutes
   } catch (e) { /* ignore */ }
 })
 </script>

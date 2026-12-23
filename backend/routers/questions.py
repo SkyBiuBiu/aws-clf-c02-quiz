@@ -1,18 +1,11 @@
 # -*- coding: utf-8 -*-
 """路由：题目列表/详情、单题提交与即时判分"""
-import random, time, uuid
-from datetime import datetime
 from fastapi import APIRouter, HTTPException
 
-from config import (
-    APP_VERSION, QUESTIONS, QMAP, DOMAIN_NAMES,
-    _norm, _question_public, _question_with_answer,
-)
-from db import _db, _now, _last_map, _mastered_set, _save_answer_record
-from models import (
-    SubmitIn, ExamCreateIn, ExamSubmitIn, DeviceIn,
-    RecordIdsIn, WrongClearIn, WrongRestoreIn, RecordsClearIn,
-)
+from bank_ctx import current_bank, get_bank_id
+from config import _norm, _question_public
+from db import _db, _last_map, _mastered_set, _now, _save_answer_record
+from models import SubmitIn
 
 router = APIRouter()
 
@@ -20,20 +13,23 @@ router = APIRouter()
 @router.get("/api/questions")
 def list_questions(page: int = 1, size: int = 20, keyword: str = "",
                    status: str = "", domain: str = "", device_id: str = ""):
-    """题目列表：分页 / 关键词 / 答题状态 / 考域筛选"""
+    """题目列表：分页 / 关键词 / 答题状态 / 考域筛选（按当前题库隔离）"""
+    bank = get_bank_id()
+    b = current_bank()
     page = max(1, page); size = min(200, max(1, size))
     answered = {}
     mastered = set()
     if device_id:
         with _db() as c:
-            answered = _last_map(c, device_id)
-            mastered = _mastered_set(c, device_id)
+            answered = _last_map(c, device_id, bank)
+            mastered = _mastered_set(c, device_id, bank)
     kw = keyword.strip().lower()
     result = []
-    for q in QUESTIONS:
+    for q in b["questions"]:
         if kw and kw not in q["stem"].lower():
             continue
-        if domain and q.get("domain") != domain:
+        d = q.get("domain") or b["default_domain"]
+        if domain and d != domain:
             continue
         st = answered.get(q["seq"])
         # 与错题本/统计统一口径：最近答错但已标记「已掌握」的不算当前错题
@@ -42,7 +38,7 @@ def list_questions(page: int = 1, size: int = 20, keyword: str = "",
         if status and qstatus != status:
             continue
         result.append({
-            "seq": q["seq"], "stem": q["stem"], "domain": q.get("domain", "D3"),
+            "seq": q["seq"], "stem": q["stem"], "domain": d,
             "multi": len(q["answer"]) > 1,
             "option_count": len(q["options"]),
             "status": qstatus,
@@ -55,16 +51,17 @@ def list_questions(page: int = 1, size: int = 20, keyword: str = "",
 
 @router.get("/api/questions/{seq}")
 def get_question(seq: int, device_id: str = ""):
-    """题目详情：题干 + 选项（不含答案），附该设备最近一次作答"""
-    q = QMAP.get(seq)
+    """题目详情：题干 + 选项（不含答案），附该设备在当前题库最近一次作答"""
+    bank = get_bank_id()
+    q = current_bank()["qmap"].get(seq)
     if not q:
         raise HTTPException(404, "题目不存在")
     last = None
     if device_id:
         with _db() as c:
             r = c.execute(
-                "SELECT user_answer, is_correct FROM records WHERE device_id=? AND seq=? "
-                "ORDER BY id DESC LIMIT 1", (device_id, seq)).fetchone()
+                "SELECT user_answer, is_correct FROM records WHERE bank_id=? AND device_id=? AND seq=? "
+                "ORDER BY id DESC LIMIT 1", (bank, device_id, seq)).fetchone()
             if r:
                 last = {"user_answer": r["user_answer"], "is_correct": bool(r["is_correct"])}
     out = _question_public(q)
@@ -75,14 +72,16 @@ def get_question(seq: int, device_id: str = ""):
 @router.post("/api/submit")
 def submit(inp: SubmitIn):
     """单题提交：判分 + 落库 + 返回对错/正确答案/解析"""
-    q = QMAP.get(inp.seq)
+    bank = get_bank_id()
+    q = current_bank()["qmap"].get(inp.seq)
     if not q:
         raise HTTPException(404, "题目不存在")
     user = _norm(inp.answer)
     correct = _norm(q["answer"])
     ok = 1 if user == correct else 0
     with _db() as c:
-        _save_answer_record(c, inp.device_id, inp.seq, user, correct, ok, inp.mode, None, _now())
+        _save_answer_record(c, inp.device_id, inp.seq, user, correct, ok, inp.mode, None,
+                            _now(), bank)
     return {"correct": bool(ok), "user_answer": user, "correct_answer": correct,
             "explain": q["explain"]}
 
@@ -90,7 +89,7 @@ def submit(inp: SubmitIn):
 @router.post("/api/check")
 def check(inp: SubmitIn):
     """即时判分：只返回对错，不落库（交卷时统一落库）"""
-    q = QMAP.get(inp.seq)
+    q = current_bank()["qmap"].get(inp.seq)
     if not q:
         raise HTTPException(404, "题目不存在")
     user = _norm(inp.answer)
