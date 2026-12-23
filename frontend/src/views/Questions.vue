@@ -1,8 +1,8 @@
 <template>
   <div>
     <section class="hero">
-      <h1>AWS CLF-C02 认证题库</h1>
-      <p>719 道题 · Cloud Practitioner · 含单选题与多选题 · 术语修正版</p>
+      <h1>{{ meta.name || 'AWS CLF-C02' }} 认证题库</h1>
+      <p>{{ meta.total || 719 }} 道题 · {{ meta.subtitle || 'Cloud Practitioner' }} · 含单选题与多选题 · 术语修正版</p>
       <div class="stat-row">
         <div class="stat"><b>{{ meta.total || '—' }}</b><span>总题数</span></div>
         <div class="stat"><b>{{ meta.single || '—' }}</b><span>单选题</span></div>

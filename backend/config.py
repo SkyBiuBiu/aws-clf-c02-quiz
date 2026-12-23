@@ -1,34 +1,32 @@
 # -*- coding: utf-8 -*-
-"""配置与题库：常量、题库加载、题目对外序列化。"""
-import json
-from pathlib import Path
+"""配置与题库序列化：常量、答案规范化、题目对外序列化。
+
+题库本体由 banks/registry.py 按 bank_id 注册与懒加载，
+当前请求使用哪个题库由 bank_ctx.current_bank() 决定（默认 clf-c02）。
+"""
+from bank_ctx import current_bank
+from banks.registry import DEFAULT_BANK, get_bank
 
 APP_VERSION = "v2.1.0"
 
-# 试卷分片下发大小：首屏只返回 1 个分片，其余按需/后台空闲预取，避免 719 题整卷阻塞首屏
+# 试卷分片下发大小：首屏只返回 1 个分片，其余按需/后台空闲预取，避免整卷阻塞首屏
 EXAM_CHUNK_SIZE = 20
 
-BASE = Path(__file__).resolve().parent
-QUESTIONS = json.loads((BASE / "questions.json").read_text(encoding="utf-8"))
-QMAP = {q["seq"]: q for q in QUESTIONS}
-
-DOMAIN_NAMES = {
-    "D1": "云概念 Cloud Concepts",
-    "D2": "安全与合规 Security & Compliance",
-    "D3": "云技术与服务 Cloud Technology & Services",
-    "D4": "计费、定价与支持 Billing, Pricing & Support",
-}
+# 兼容旧引用（默认题库）；路由层应改用 current_bank()
+QUESTIONS = get_bank(DEFAULT_BANK)["questions"]
+QMAP = get_bank(DEFAULT_BANK)["qmap"]
+DOMAIN_NAMES = get_bank(DEFAULT_BANK)["domain_names"]
 
 
 def _norm(ans: str) -> str:
-    """规范化答案：去空格/逗号，去重排序，如 'A,C' -> 'AC'"""
-    return "".join(sorted(set(ch for ch in ans.upper() if ch in "ABCDE")))
+    """规范化答案：去空格/逗号，去重排序，如 'A,C' -> 'AC'；支持 A–F 六选项。"""
+    return "".join(sorted(set(ch for ch in (ans or "").upper() if ch in "ABCDEF")))
 
 
 def _question_public(q: dict) -> dict:
     return {
         "seq": q["seq"], "orig": q.get("orig", q["seq"]), "stem": q["stem"],
-        "domain": q.get("domain", "D3"),
+        "domain": q.get("domain") or current_bank()["default_domain"],
         "multi": len(q["answer"]) > 1,
         "options": [{"label": L, "text": t} for L, t in q["options"]],
     }

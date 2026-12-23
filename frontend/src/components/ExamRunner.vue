@@ -166,7 +166,7 @@
             </label>
             <span class="hint">回答错误后停留本题并展开解析；可点击「查看解析」查看答案与解析</span>
           </template>
-          <span class="hint shortcut-hint">{{ isRecite ? '快捷键：← → 切换题目 · Enter 下一题 · M 标记' : '快捷键：A–E / 1–5 选择 · ← → 切换题目 · Enter 下一题 · M 标记' }}</span>
+          <span class="hint shortcut-hint">{{ isRecite ? '快捷键：← → 切换题目 · Enter 下一题 · M 标记' : '快捷键：A–F / 1–6 选择 · ← → 切换题目 · Enter 下一题 · M 标记' }}</span>
         </div>
       </div>
     </div>
@@ -313,9 +313,9 @@ const dotIndexes = computed(() => {
 
 function fmtAns(s) { return s ? s.split('').join('、') : '未作答' }
 function isSelected(label) { return selected.value.includes(label) }
-// 与后端 _norm 一致的规范化：仅保留 A–E、去重、升序
+// 与后端 _norm 一致的规范化：仅保留 A–F（兼容 SOA-C03 六选项）、去重、升序
 function normAns(s) {
-  return [...new Set(String(s || '').toUpperCase().replace(/[^A-E]/g, ''))].sort().join('')
+  return [...new Set(String(s || '').toUpperCase().replace(/[^A-F]/g, ''))].sort().join('')
 }
 
 function optClass(label) {
@@ -764,7 +764,7 @@ function onJump(i) { if (deckAnimating.value) return; goto(i) }
 function prevQ() { if (idx.value > 0) goto(idx.value - 1) }
 function nextQ() { if (idx.value < exam.value.total - 1) goto(idx.value + 1) }
 
-// ===== 键盘快捷键：A–E / 1–5 选择、← → 切题、Enter 下一题/确认、M 标记 =====
+// ===== 键盘快捷键：A–F / 1–6 选择、← → 切题、Enter 下一题/确认、M 标记 =====
 function onKeydown(e) {
   if (exitOpen.value || submitting.value || deckAnimating.value) return
   const t = e.target
@@ -781,8 +781,8 @@ function onKeydown(e) {
     return
   }
   let label = ''
-  if (/^[a-e]$/.test(key)) label = key.toUpperCase()
-  else if (/^[1-5]$/.test(key)) { const i = Number(key) - 1; if (q.options[i]) label = q.options[i].label }
+  if (/^[a-f]$/.test(key)) label = key.toUpperCase()
+  else if (/^[1-6]$/.test(key)) { const i = Number(key) - 1; if (q.options[i]) label = q.options[i].label }
   if (label) {
     if (q.options.some(o => o.label === label)) { e.preventDefault(); onOption(label) }
     return

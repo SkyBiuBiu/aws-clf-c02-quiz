@@ -493,3 +493,148 @@ def test_practice_submit_reconciles_records(client, device):
     w = client.get("/api/wrong", params={"device_id": device}).json()
     assert [x["seq"] for x in w["items"]] == [1]
     assert correct1 != "A"
+
+
+# ---------------- 多题库与数据隔离 ----------------
+
+SOA = {"bank": "soa-c03"}
+
+
+def test_banks_registry_and_meta(client):
+    b = client.get("/api/banks").json()
+    assert [x["id"] for x in b["items"]] == ["clf-c02", "soa-c03"]
+    assert b["default"] == "clf-c02"
+    assert [x["total"] for x in b["items"]] == [719, 219]
+    m_clf = client.get("/api/meta").json()
+    m_soa = client.get("/api/meta", params=SOA).json()
+    assert m_clf["bank"] == "clf-c02" and m_clf["total"] == 719 and len(m_clf["weights"]) == 4
+    assert m_soa["bank"] == "soa-c03" and m_soa["total"] == 219 and len(m_soa["weights"]) == 5
+    d_soa = client.get("/api/domains", params=SOA).json()
+    assert [x["code"] for x in d_soa] == ["S1", "S2", "S3", "S4", "S5"]
+    h = client.get("/health").json()
+    assert h["banks"] == {"clf-c02": 719, "soa-c03": 219}
+    assert client.get("/api/meta", params={"bank": "unknown"}).status_code == 400
+
+
+def test_bank_question_isolation_and_six_options(client, device):
+    q_clf = client.get("/api/questions/1", params={"device_id": device}).json()
+    q_soa = client.get("/api/questions/1", params={**SOA, "device_id": device}).json()
+    assert q_clf["stem"] != q_soa["stem"]
+    assert len(q_clf["options"]) == 4
+    assert [o["label"] for o in q_soa["options"]][:4] == ["A", "B", "C", "D"]
+    # 6 选项 F：判分与规范化均需支持 ABCDEF
+    q6 = client.get("/api/questions/140", params=SOA).json()
+    assert [o["label"] for o in q6["options"]] == ["A", "B", "C", "D", "E", "F"]
+    r = client.post("/api/submit", params=SOA, json={
+        "device_id": device, "seq": 140, "answer": "A,C,E"})
+    assert r.status_code == 200 and r.json()["correct"] is True
+    assert r.json()["correct_answer"] == "ACE"
+    # 跨库题号不存在时不得串到另一库
+    assert client.get("/api/questions/700", params=SOA).status_code == 404
+
+
+def test_bank_records_wrong_stats_isolation(client, device):
+    """同一设备 CLF 答错、SOA 答对，两库的记录/错题/统计互不串扰"""
+    from config import get_bank
+    correct_clf = get_bank("clf-c02")["qmap"][1]["answer"]
+    wrong_clf = "A" if "A" not in correct_clf else "B"
+    r1 = client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": wrong_clf})
+    assert r1.json()["correct"] is False
+    correct_soa = get_bank("soa-c03")["qmap"][1]["answer"]
+    r2 = client.post("/api/submit", params=SOA, json={"device_id": device, "seq": 1, "answer": correct_soa})
+    assert r2.json()["correct"] is True
+    s_clf = client.get("/api/stats", params={"device_id": device}).json()
+    s_soa = client.get("/api/stats", params={**SOA, "device_id": device}).json()
+    assert s_clf["total"] == 1 and s_clf["wrong"] == 1
+    assert s_soa["total"] == 1 and s_soa["wrong"] == 0
+    assert [x["seq"] for x in client.get("/api/wrong", params={"device_id": device}).json()["items"]] == [1]
+    assert client.get("/api/wrong", params={**SOA, "device_id": device}).json()["total"] == 0
+    assert [x["seq"] for x in client.get("/api/records", params={"device_id": device}).json()["items"]] == [1]
+    assert [x["seq"] for x in client.get("/api/records", params={**SOA, "device_id": device}).json()["items"]] == [1]
+
+
+def test_bank_mastered_and_clear_isolation(client, device):
+    from config import get_bank
+    wrong_clf = "B" if "A" in get_bank("clf-c02")["qmap"][1]["answer"] else "A"
+    wrong_soa = "B" if "A" in get_bank("soa-c03")["qmap"][1]["answer"] else "A"
+    client.post("/api/submit", json={"device_id": device, "seq": 1, "answer": wrong_clf})
+    client.post("/api/submit", params=SOA, json={"device_id": device, "seq": 1, "answer": wrong_soa})
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 1
+    assert client.get("/api/wrong", params={**SOA, "device_id": device}).json()["total"] == 1
+    client.post("/api/wrong/master", params=SOA, json={"device_id": device, "seq": 1})
+    assert client.get("/api/wrong/mastered", params={**SOA, "device_id": device}).json()["total"] == 1
+    assert client.get("/api/wrong", params={"device_id": device}).json()["total"] == 1
+    # 清空 SOA 记录不得影响 CLF
+    client.post("/api/records/clear", params=SOA, json={"device_id": device, "scope": "all"})
+    assert client.get("/api/stats", params={**SOA, "device_id": device}).json()["total"] == 0
+    assert client.get("/api/stats", params={"device_id": device}).json()["total"] == 1
+
+
+def test_bank_exam_isolation(client, device):
+    e = client.post("/api/exam/create", json={
+        "device_id": device, "seqs": [1, 2], "mode": "exam"}).json()
+    eid = e["exam_id"]
+    # 切到 SOA 后拿不到 CLF 试卷；也不出现在 SOA 考试历史
+    assert client.get(f"/api/exam/{eid}/paper", params={**SOA, "device_id": device}).status_code == 404
+    assert client.get(f"/api/exam/{eid}/questions", params={**SOA, "device_id": device}).status_code == 404
+    assert client.get("/api/exams", params={**SOA, "device_id": device}).json()["total"] == 0
+    assert client.get(f"/api/exam/{eid}/paper", params={"device_id": device}).status_code == 200
+    # SOA 组卷只含 S1..S5，交卷后仅进入 SOA 历史
+    se = client.post("/api/exam/create", params=SOA, json={
+        "device_id": device, "seqs": [1, 2], "mode": "exam"}).json()
+    assert se["questions"][0]["domain"].startswith("S")
+    client.post("/api/exam/submit", params=SOA, json={
+        "exam_id": se["exam_id"], "device_id": device, "answers": []})
+    assert client.get("/api/exams", params={**SOA, "device_id": device}).json()["total"] == 1
+    assert client.get("/api/exams", params={"device_id": device}).json()["total"] == 0
+    # 跨库删除试卷 404
+    assert client.request("DELETE", f"/api/exams/{eid}",
+                          params={**SOA, "device_id": device}).status_code == 404
+
+
+def test_legacy_db_migration_backfills_default_bank(tmp_path):
+    """旧库（无 bank_id 列）迁移后，既有记录/考试/已掌握全部归入 clf-c02，零丢失。"""
+    import subprocess
+    import sys
+    from pathlib import Path
+    old_db = tmp_path / "legacy.db"
+    script = r'''
+import os, sqlite3, sys
+from pathlib import Path
+dbfile = sys.argv[1]
+sys.path.insert(0, sys.argv[2])
+c = sqlite3.connect(dbfile)
+c.executescript("""
+CREATE TABLE records (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL,
+  seq INTEGER NOT NULL, user_answer TEXT NOT NULL, correct_answer TEXT NOT NULL,
+  is_correct INTEGER NOT NULL, mode TEXT NOT NULL DEFAULT 'practice', exam_id TEXT,
+  created_at TEXT NOT NULL);
+CREATE TABLE exams (exam_id TEXT PRIMARY KEY, device_id TEXT NOT NULL, scope TEXT NOT NULL,
+  mode TEXT NOT NULL, total INTEGER NOT NULL, correct INTEGER, duration_sec INTEGER NOT NULL,
+  limit_min INTEGER, started_at TEXT NOT NULL, submitted_at TEXT, expires_at INTEGER);
+CREATE TABLE exam_items (exam_id TEXT NOT NULL, seq INTEGER NOT NULL, user_answer TEXT,
+  correct_answer TEXT NOT NULL, is_correct INTEGER, viewed_explain INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (exam_id, seq));
+CREATE TABLE mastered (device_id TEXT NOT NULL, seq INTEGER NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (device_id, seq));
+INSERT INTO records(device_id,seq,user_answer,correct_answer,is_correct,mode,exam_id,created_at)
+  VALUES('legacy-dev',1,'A','C',0,'practice',NULL,'2026-01-01 00:00:00');
+INSERT INTO exams(exam_id,device_id,scope,mode,total,duration_sec,started_at)
+  VALUES('legacy-exam','legacy-dev','旧卷','exam',1,60,'2026-01-01 00:00:00');
+INSERT INTO exam_items(exam_id,seq,correct_answer) VALUES('legacy-exam',1,'C');
+INSERT INTO mastered(device_id,seq,created_at) VALUES('legacy-dev',2,'2026-01-01 00:00:00');
+""")
+c.commit(); c.close()
+os.environ["DB_PATH"] = dbfile
+import db
+with db._db() as c:
+    r = c.execute("SELECT bank_id FROM records WHERE device_id='legacy-dev'").fetchone()[0]
+    e = c.execute("SELECT bank_id FROM exams WHERE exam_id='legacy-exam'").fetchone()[0]
+    m = c.execute("SELECT bank_id FROM mastered WHERE device_id='legacy-dev'").fetchone()[0]
+    assert (r, e, m) == ('clf-c02', 'clf-c02', 'clf-c02'), (r, e, m)
+print("MIGRATION_OK")
+'''
+    backend = str(Path(__file__).resolve().parents[1])
+    res = subprocess.run([sys.executable, "-c", script, str(old_db), backend],
+                         capture_output=True, text=True, check=True)
+    assert "MIGRATION_OK" in res.stdout

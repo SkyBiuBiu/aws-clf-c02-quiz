@@ -1,6 +1,6 @@
-# AWS CLF-C02 在线备考系统
+# AWS 认证在线备考系统（CLF-C02 / SOA-C03）
 
-> 一个面向 **AWS Certified Cloud Practitioner（CLF-C02）** 中文考试的在线刷题与模拟备考网站。题库共 **719 道题**（632 单选 + 87 多选），术语已按 AWS 官方中文表述校订，支持模拟考试、顺序/随机练习、背题模式、错题本与答题记录，免登录、开箱即用。
+> 面向 **AWS Certified Cloud Practitioner（CLF-C02）** 与 **AWS Certified CloudOps Engineer - Associate（SOA-C03）** 中文考试的在线刷题与模拟备考网站。内置两套题库：CLF-C02 **719 题**（632 单选 + 87 多选）、SOA-C03 **219 题**（201 单选 + 18 多选，含六选项多选题），顶栏下拉即可切换题库，两库的答题记录 / 错题本 / 考试历史按题库完全隔离。支持模拟考试、顺序/随机练习、背题模式、错题本与答题记录，免登录、开箱即用。
 
 [![Build, Release & Deploy](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/actions/workflows/deploy.yml/badge.svg)](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/actions/workflows/deploy.yml)
 [![GitHub release](https://img.shields.io/github/v/release/SkyBiuBiu/aws-clf-c02-quiz)](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/releases)
@@ -32,21 +32,29 @@
 
 本项目把一份 CLF-C02 中文题库整理成可持续维护的在线备考网站，目标是让考生用接近真实考试的方式练习，并按考域、错题、答题记录有针对性地复习。
 
-- **数据**：719 道题，覆盖 CLF-C02 四大考域；题干、选项、解析经过统一风格重写与专业术语校订。
+- **数据**：双题库。CLF-C02 719 题覆盖 4 大考域；SOA-C03 219 题覆盖 5 大考域（含 3 道 6 选项多选题）。两库题干、选项、解析均经术语校订；SOA-C03 题库由整理后的中文 PDF 结构化生成（`backend/tools/build_soa_bank.py` 可复现）。
+- **多题库**：`backend/banks/registry.py` 注册各认证题库（元信息、考域、权重、考试事实与数据文件），后端按请求参数 `bank`（默认 `clf-c02`）路由到对应题库；新增题库只需登记一条配置并把 JSON 放入 `backend/banks/`。
 - **架构**：前后端分离。Vue 3 静态前端由 nginx 托管并反向代理 API，FastAPI 提供纯 API 服务，SQLite 持久化答题数据，docker compose 编排双容器。
 - **体验**：无需注册登录，以匿名设备 ID 隔离数据；桌面与移动端自适应，移动端做题支持卡片式左右滑动切题。
 
 ## 核心功能
 
+### 多题库切换（顶栏下拉）
+
+- 顶栏右侧下拉在 `AWS CLF-C02`（719 题）与 `AWS SOA-C03`（219 题）之间切换；选择持久化在 `localStorage`，并同步到 URL `?bank=soa-c03`（可直达/分享）。
+- 切换即整页刷新重新加载当前题库：若存在进行中试卷会二次确认，确认后清理本地进行中试卷与离线分片缓存。
+- **数据完全隔离**：`records`、`exams`、`mastered` 三表均带 `bank_id`，答题记录、错题本、已掌握、考试历史、统计均按题库独立；同一设备身份跨库共用（匿名设备凭证不变）。
+- 页面文案随题库动态切换：标题、题量、考纲权重（CLF 4 域 / SOA 5 域）、考试事实（CLF 65 题 90 分钟 700 分 / SOA 65 题 130 分钟 720 分）、默认组卷题量与时长。
+
 ### 模拟考试（首页）
 
-- **快捷入口**：真实考试（65 题 · 90 分钟 · 乱序）、顺序刷题（全量 719 题 · 练习模式）、快速练手（20 题）、背题模式（直接展示正确选项与完整解析），点击后二次确认开始。
+- **快捷入口**：真实考试（按当前题库官方题量/时长：CLF 65 题 90 分钟，SOA 65 题 130 分钟 · 乱序）、顺序刷题（当前题库全量 · 练习模式）、快速练手（20 题）、背题模式（直接展示正确选项与完整解析），点击后二次确认开始。
 - **自定义组卷**：题量（全量 / 20 / 50 / 65 / 100 / 自定义）、题目范围（全部 / 仅未做过 / 仅做错过未掌握）、考域、时长（不限时 / 30 / 60 / 90 / 自定义）、模式（考试 / 练习）、出题顺序（乱序 / 顺序）。
 - **两种作答模式**：
   - *考试模式*：交卷后统一出分。
   - *练习模式*：单选点选即判分，答对 0.6 秒自动进入下一题（可关），答错就地展开解析；多选选出全部项后点「确认答案」判分；不会的题可「查看解析」（按未作答计）。
 - **背题模式**：跳过作答，逐题直接展示正确选项与完整解析，按题推进并记录已看进度；不计分、不写入答题记录。
-- **答题辅助**：标记本题（答题卡紫点）、键盘快捷键（A–E / 1–5 选择、← → 切题、Enter 下一题/确认、M 标记）、移动端左右滑动切题；退出时三选一——按当前作答交卷 / 放弃并退出（试卷作废不计成绩）/ 继续答题。
+- **答题辅助**：标记本题（答题卡紫点）、键盘快捷键（A–F / 1–6 选择，兼容 3–6 个选项、← → 切题、Enter 下一题/确认、M 标记）、移动端左右滑动切题；退出时三选一——按当前作答交卷 / 放弃并退出（试卷作废不计成绩）/ 继续答题。
 - **考试辅助**：左侧粘性答题卡（全量题按每 50 题分段折叠）、限时倒计时到点自动交卷、刷新不回血（服务端绝对时间）；未交卷试卷刷新/关闭后可恢复继续作答，恢复后已判分的练习题自动回填对错。
 - **考后回顾**：成绩单（得分、用时、通过判定 ≥70%）、逐题回顾（仅看错题）、考试历史（分页、可删除单次或清空）。
 
@@ -70,7 +78,8 @@
 ## 主要特色
 
 - **官方术语校订**：全库题干、选项、解析统一为 AWS 官方中文表述（如「代入角色」「竞价型实例」「责任共担模型」「VPC 端点」等），并通过独立脚本可复现地维护。
-- **四大考域标签**：用关键词加权规则为每题打上 CLF-C02 四大考域标签，可按考域组卷与筛选。
+- **双题库 · 考域标签**：CLF-C02 用关键词加权规则打 4 大考域标签；SOA-C03 按官方 5 大内容领域分类（PDF 显式章节标记优先，其余关键词加权，可复现），可按考域组卷与筛选。
+- **多题库数据隔离**：同一设备在两个题库下的记录、错题本、已掌握与考试历史互不串扰；旧库自动迁移，历史数据归入 `clf-c02` 零丢失。
 - **免登录、数据隔离**：无需注册，浏览器本地生成匿名设备 ID 隔离个人数据；进行中试卷暂存于 localStorage，刷新可恢复。
 - **接近真实考试**：限时、乱序、答题卡、快捷键、交卷出分、通过判定与自动交卷，还原考试节奏。
 - **移动端友好**：响应式布局；做题界面在手机上改为卡片式左右滑动切题，配合速度继承的弹簧动画，手感自然，题干仍可正常上下滚动。
@@ -140,18 +149,23 @@ api (FastAPI:8000) → SQLite 数据卷（/app/data/quiz.db）
 aws-clf-c02-quiz/
 ├── CHANGELOG.md              # 题库/版本变更记录
 ├── backend/                  # FastAPI 后端
-│   ├── main.py               # FastAPI 应用装配入口
-│   ├── config.py             # 常量、题库加载与题目序列化
-│   ├── db.py                 # SQLite 连接池、建表迁移与查询辅助
+│   ├── main.py               # FastAPI 应用装配入口（含 bank 上下文与设备凭证中间件）
+│   ├── config.py             # 常量、答案规范化与题目序列化
+│   ├── bank_ctx.py           # 请求级当前题库上下文（ContextVar）
+│   ├── banks/                # 题库注册表与数据文件
+│   │   ├── registry.py       # 题库声明（元信息/考域/权重/考试事实/数据文件）
+│   │   └── soa-c03.json      # SOA-C03 219 题（5 大考域 S1–S5）
+│   ├── db.py                 # SQLite 连接池、建表迁移（含 bank_id 迁移）与查询辅助
 │   ├── models.py             # 请求体 Pydantic 模型
 │   ├── routers/              # 按模块拆分的路由（questions/exams/wrong/records/meta）
 │   ├── tests/                # pytest 自动化测试（CI 门禁）
-│   ├── questions.json        # 719 题题库（唯一数据源）
+│   ├── questions.json        # CLF-C02 719 题题库（默认题库数据文件）
 │   ├── tag_domains.py        # 四大考域关键词加权打标规则
 │   ├── requirements.txt      # Python 运行时依赖
 │   ├── requirements-dev.txt  # 测试依赖
 │   ├── static/index.html     # 后端静态兜底页
 │   └── tools/                # 题库维护与校验脚本
+│       ├── build_soa_bank.py # SOA-C03 题库转换与考域归类
 │       ├── aws_terms.py      # AWS 术语表
 │       ├── term_fixes.py     # 术语校订规则
 │       ├── fix_questions.py  # 题库文本修正（入口）
@@ -165,7 +179,8 @@ aws-clf-c02-quiz/
 │   └── src/
 │       ├── main.js           # 应用入口与路由定义
 │       ├── App.vue           # 布局 / 导航 / 页脚
-│       ├── device.js         # 匿名设备 ID
+│       ├── device.js         # 匿名设备 ID 与 apiFetch（自动注入 bank）
+│       ├── bank.js           # 当前题库状态（localStorage + URL 同步）
 │       ├── session.js        # 进行中试卷的本地暂存
 │       ├── style.css         # 全局样式与响应式
 │       ├── views/            # 页面
@@ -246,6 +261,7 @@ python3 tools/loadtest/loadtest.py --url http://127.0.0.1:8000 --scenario mixed 
 
 ## 基本使用
 
+0. **切换题库**：顶栏右侧下拉选择 `AWS CLF-C02` 或 `AWS SOA-C03`，页面自动刷新为对应题库；两库的答题记录、错题本、已掌握与考试历史互相独立。
 1. **开始做题**：进入首页「模拟考试」，可选择快捷入口（真实考试 / 顺序刷题 / 快速练手 / 背题模式），或使用自定义组卷按需设置题量、范围、考域、时长、模式与顺序。
 2. **作答与判分**：考试模式交卷后统一出分；练习模式单选点选即判、多选确认判分，答错就地展开解析，作答即逐题保存（离线时本地排队，联网自动补交），不会的题可查看解析（按未作答计，不计入错题本）；整卷与首屏按 20 题分片按需加载，已看分片本地缓存，后台空闲时渐进缓存整卷。
 3. **辅助操作**：用答题卡跳题、标记本题；桌面端可用键盘快捷键，手机上可左右滑动切题；退出时选择交卷 / 放弃 / 继续。
@@ -255,24 +271,39 @@ python3 tools/loadtest/loadtest.py --url http://127.0.0.1:8000 --scenario mixed 
 
 ## 考域分布
 
-`backend/tag_domains.py` 用关键词加权规则给 719 题打 CLF-C02 四大考域标签（可复现）：
+**CLF-C02（`bank=clf-c02`，719 题）** — `backend/tag_domains.py` 用关键词加权规则打 4 大考域标签（可复现）：
 
-| 域 | 名称 | 题数 |
-|---|---|---|
-| D1 | 云概念 Cloud Concepts | 86 |
-| D2 | 安全与合规 Security & Compliance | 259 |
-| D3 | 云技术与服务 Cloud Technology & Services | 290 |
-| D4 | 计费、定价与支持 Billing, Pricing & Support | 84 |
+| 域 | 名称 | 题数 | 官方权重 |
+|---|---|---:|---:|
+| D1 | 云概念 Cloud Concepts | 86 | 24% |
+| D2 | 安全与合规 Security & Compliance | 259 | 30% |
+| D3 | 云技术与服务 Cloud Technology & Services | 290 | 34% |
+| D4 | 计费、定价与支持 Billing, Pricing & Support | 84 | 12% |
+
+**SOA-C03（`bank=soa-c03`，219 题）** — `backend/tools/build_soa_bank.py` 按官方 5 大内容领域归类（PDF 显式章节标记优先，其余关键词加权）：
+
+| 域 | 名称 | 题数 | 官方权重 |
+|---|---|---:|---:|
+| S1 | 监控、日志记录、分析、修复和性能优化 | 49 | 22% |
+| S2 | 可靠性和业务连续性 | 27 | 22% |
+| S3 | 部署、预置和自动化 | 31 | 22% |
+| S4 | 安全性与合规性 | 60 | 16% |
+| S5 | 联网和内容分发 | 52 | 18% |
+
+> SOA-C03 原始 PDF 中 Q32 仅 3 个选项、Q120 无解析，如实保留；Q140/Q148/Q217 为 6 选项多选题（A–F）。
 
 ## API 概览
 
-> **匿名设备凭证**：除 `/health`、`/api/meta`、`/api/domains`、`/api/device/claim` 外，其余 `/api/*` 接口需携带服务端签发的 `dq_device` HttpOnly Cookie（HMAC 签名），且请求中的 `device_id` 须与凭证绑定值一致，否则返回 `401/403`。前端通过 `POST /api/device/claim` 自动认领（传入 localStorage 中已有的 `device_id` 即可兼容老数据）。
+> **多题库参数**：除 `/health`、`/api/banks` 外，所有接口均接受可选参数 `bank`（query 或 JSON body，默认 `clf-c02`，可选 `soa-c03`；非法值返回 `400`），数据按 `bank_id` 隔离。前端 `apiFetch` 会自动为每个请求注入当前题库。
+>
+> **匿名设备凭证**：除 `/health`、`/api/banks`、`/api/meta`、`/api/domains`、`/api/device/claim` 外，其余 `/api/*` 接口需携带服务端签发的 `dq_device` HttpOnly Cookie（HMAC 签名），且请求中的 `device_id` 须与凭证绑定值一致，否则返回 `401/403`。前端通过 `POST /api/device/claim` 自动认领（传入 localStorage 中已有的 `device_id` 即可兼容老数据）。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/health` | 深度健康检查（题库、数据库、版本） |
-| GET | `/api/meta` | 题库统计（总数 / 单选 / 多选 / 考域分布） |
-| GET | `/api/domains` | 四大考域及题数 |
+| GET | `/health` | 深度健康检查（各题库题数、数据库、版本） |
+| GET | `/api/banks` | 公开题库清单（id / 名称 / 题量 / 考域数 / 权重 / 考试事实） |
+| GET | `/api/meta?bank` | 当前题库统计（总数 / 单选 / 多选 / 考域分布 / 权重 / 考试事实） |
+| GET | `/api/domains?bank` | 当前题库考域及题数、权重 |
 | POST | `/api/device/claim` | 签发/绑定匿名设备凭证 `{device_id?}`，设置 HttpOnly Cookie |
 | GET | `/api/questions?page&size&keyword&status&domain&device_id` | 题目列表 |
 | GET | `/api/questions/{seq}?device_id` | 题目详情（不含答案） |
