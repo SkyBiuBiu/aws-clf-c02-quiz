@@ -97,14 +97,41 @@ def get_bank(bank_id: str = DEFAULT_BANK) -> dict:
     return _CACHE[bid]
 
 
+def domain_dist(bank: dict) -> dict:
+    """各考域题数分布：{code: count}。"""
+    dist = {}
+    for q in bank["questions"]:
+        d = q.get("domain") or bank["default_domain"]
+        dist[d] = dist.get(d, 0) + 1
+    return dist
+
+
+def domain_list(bank: dict) -> list:
+    """考域明细列表（按官方顺序）：[{code, name, count, pct}]。"""
+    dist = domain_dist(bank)
+    return [{"code": d, "name": bank["domain_names"][d], "count": dist.get(d, 0),
+             "pct": next((w["pct"] for w in bank["weights"] if w["code"] == d), 0)}
+            for d in bank["domain_order"]]
+
+
 def bank_summary() -> list:
-    """供 /api/banks 与前端顶栏下拉使用的公开题库清单。"""
-    return [{
-        "id": b["id"], "name": b["name"], "title": b["title"],
-        "subtitle": b["subtitle"], "tagline": b["tagline"], "level": b["level"],
-        "exam_questions": b["exam_questions"], "exam_minutes": b["exam_minutes"],
-        "pass_score": b["pass_score"], "facts": b["facts"],
-        "total": len(get_bank(b["id"])["questions"]),
-        "domain_count": len(b["domain_order"]),
-        "weights": b["weights"],
-    } for b in BANKS.values()]
+    """供 /api/banks 使用的公开题库清单：字段与 /api/meta 对齐，
+    前端一份清单即可渲染顶栏与各页元信息，切库无需等待额外请求。"""
+    out = []
+    for spec in BANKS.values():
+        b = get_bank(spec["id"])
+        qs = b["questions"]
+        out.append({
+            "id": b["id"], "name": b["name"], "title": b["title"],
+            "subtitle": b["subtitle"], "tagline": b["tagline"], "level": b["level"],
+            "exam_questions": b["exam_questions"], "exam_minutes": b["exam_minutes"],
+            "pass_score": b["pass_score"], "facts": b["facts"],
+            "total": len(qs),
+            "single": sum(1 for q in qs if len(q["answer"]) == 1),
+            "multi": sum(1 for q in qs if len(q["answer"]) > 1),
+            "domains": domain_dist(b),
+            "domain_list": domain_list(b),
+            "domain_count": len(b["domain_order"]),
+            "weights": b["weights"],
+        })
+    return out

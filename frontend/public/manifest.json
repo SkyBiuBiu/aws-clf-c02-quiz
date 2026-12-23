@@ -1,7 +1,7 @@
 {
   "name": "AWS 认证备考系统",
   "short_name": "AWS 刷题",
-  "description": "AWS 认证刷题系统：CLF-C02 与 SOA-C03 双题库切换，模拟考试、错题本与答题记录",
+  "description": "AWS 认证刷题系统：支持多认证题库切换，模拟考试、练习、错题本与答题记录",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

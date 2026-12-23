@@ -1,12 +1,12 @@
 <template>
   <div>
     <section class="hero">
-      <h1>{{ meta.name || 'AWS CLF-C02' }} 认证题库</h1>
-      <p>{{ meta.total || 719 }} 道题 · {{ meta.subtitle || 'Cloud Practitioner' }} · 含单选题与多选题 · 术语修正版</p>
+      <h1>{{ metaReady ? meta.name + ' 认证题库' : '认证题库' }}</h1>
+      <p><template v-if="metaReady">{{ meta.total }} 道题 · {{ meta.subtitle }} · </template>含单选题与多选题 · 术语修正版</p>
       <div class="stat-row">
-        <div class="stat"><b>{{ meta.total || '—' }}</b><span>总题数</span></div>
-        <div class="stat"><b>{{ meta.single || '—' }}</b><span>单选题</span></div>
-        <div class="stat"><b>{{ meta.multi || '—' }}</b><span>多选题</span></div>
+        <div class="stat"><b>{{ meta.total ?? '—' }}</b><span>总题数</span></div>
+        <div class="stat"><b>{{ meta.single ?? '—' }}</b><span>单选题</span></div>
+        <div class="stat"><b>{{ meta.multi ?? '—' }}</b><span>多选题</span></div>
       </div>
     </section>
 
@@ -61,10 +61,12 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import { getDeviceId, apiFetch } from '../device.js'
+import { currentMeta, refreshBankStore } from '../metaStore.js'
 
 const route = useRoute()
 const router = useRouter()
-const meta = ref({})
+const meta = computed(() => currentMeta.value || {})
+const metaReady = computed(() => !!currentMeta.value)
 const items = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -72,7 +74,7 @@ const size = 20
 const keyword = ref('')
 const status = ref('')
 const domain = ref('')
-const domains = ref([])
+const domains = computed(() => meta.value.domain_list || [])
 const loading = ref(false)
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / size)))
 
@@ -113,17 +115,13 @@ function reload(p) {
   load(p)
 }
 
-onMounted(async () => {
+onMounted(() => {
   // 从 URL 恢复筛选条件与页码
   page.value = Math.max(1, parseInt(str(route.query.page), 10) || 1)
   keyword.value = str(route.query.keyword)
   status.value = str(route.query.status)
   domain.value = str(route.query.domain)
-  try {
-    const [mr, dr] = await Promise.all([apiFetch('/api/meta'), apiFetch('/api/domains')])
-    if (mr.ok) meta.value = await mr.json()
-    if (dr.ok) domains.value = await dr.json()
-  } catch (e) { /* 统计/考域失败不阻塞列表 */ }
+  refreshBankStore()   // 考域下拉与题量统计来自题库元信息快照，无额外请求
   load(page.value)
 })
 </script>

@@ -2,17 +2,18 @@
   <div>
     <!-- ================= 首页 / 组卷配置 ================= -->
     <template v-if="phase === 'setup'">
+      <template v-if="metaReady">
       <section class="hero exam-hero">
         <div class="hero-top">
           <div class="hero-main">
             <div class="hero-eyebrow">
               <span class="cert-tag">AWS CERTIFIED</span>
-              <span class="eyebrow-text">{{ meta.subtitle || 'Cloud Practitioner' }} · {{ meta.level || 'Foundational 基础级' }}</span>
+              <span class="eyebrow-text">{{ [meta.subtitle, meta.level].filter(Boolean).join(' · ') }}</span>
             </div>
-            <h1>{{ meta.name || 'AWS CLF-C02' }} 模拟考试</h1>
-            <p class="hero-desc">{{ meta.title || 'AWS 认证云从业者' }}备考 · {{ meta.total || 719 }} 题覆盖 {{ (meta.weights || []).length || 4 }} 大考域，支持全真模拟与专项练习。</p>
+            <h1>{{ meta.name }} 模拟考试</h1>
+            <p class="hero-desc">{{ meta.tagline || (meta.title ? meta.title + '备考' : '') }}</p>
             <div class="hero-facts">
-              <span v-for="(f, i) in (meta.facts || defaultFacts)" :key="i">
+              <span v-for="(f, i) in (meta.facts || [])" :key="i">
                 <b>{{ f.n }}</b> {{ f.unit }}<em v-if="f.note">{{ f.note }}</em>
               </span>
             </div>
@@ -26,7 +27,7 @@
 
         <div class="hero-domains">
           <div class="domains-head">
-            <span class="ed-title">{{ (meta.name || 'AWS CLF-C02').replace('AWS ', '') }} 考纲权重</span>
+            <span class="ed-title">{{ meta.name.replace('AWS ', '') }} 考纲权重</span>
             <span class="ed-sub">官方计分占比</span>
           </div>
           <div class="domain-grid" :class="{ 'domains-5': weightList.length >= 5 }">
@@ -59,11 +60,11 @@
       <section class="quick-row">
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('real')">
           <span class="quick-title">全真模拟</span>
-          <span class="quick-desc">{{ meta.exam_questions || 65 }} 题 · {{ meta.exam_minutes || 90 }} 分钟 · 考试模式 · 随机出题</span>
+          <span class="quick-desc">{{ meta.exam_questions }} 题 · {{ meta.exam_minutes }} 分钟 · 考试模式 · 随机出题</span>
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('seq')">
           <span class="quick-title">顺序练习</span>
-          <span class="quick-desc">{{ meta.total || 719 }} 题 · 不限时 · 练习模式 · 顺序出题</span>
+          <span class="quick-desc">{{ meta.total }} 题 · 不限时 · 练习模式 · 顺序出题</span>
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('sprint')">
           <span class="quick-title">快速练习</span>
@@ -71,7 +72,7 @@
         </button>
         <button type="button" class="quick-card" :disabled="starting" @click="quickStart('recite')">
           <span class="quick-title">背题模式</span>
-          <span class="quick-desc">{{ meta.total || 719 }} 题 · 不限时 · 直接看答案解析</span>
+          <span class="quick-desc">{{ meta.total }} 题 · 不限时 · 直接看答案解析</span>
         </button>
       </section>
 
@@ -81,14 +82,11 @@
           <div class="cfg-item">
             <label>题目数量</label>
             <a-select v-model="cfg.count">
-              <a-option :value="0">全部（{{ meta.total || 719 }} 题）</a-option>
-              <a-option :value="20">20 题</a-option>
-              <a-option :value="50">50 题</a-option>
-              <a-option :value="65">65 题（标准考试题量）</a-option>
-              <a-option :value="100">100 题</a-option>
+              <a-option :value="0">全部（{{ meta.total }} 题）</a-option>
+              <a-option v-for="n in countChoices" :key="n.value" :value="n.value">{{ n.label }}</a-option>
               <a-option :value="-1">自定义题数</a-option>
             </a-select>
-            <a-input-number v-if="cfg.count === -1" v-model="cfg.custom" :min="1" :max="meta.total || 719" :precision="0" placeholder="请输入题数" />
+            <a-input-number v-if="cfg.count === -1" v-model="cfg.custom" :min="1" :max="meta.total" :precision="0" placeholder="请输入题数" />
           </div>
           <div class="cfg-item">
             <label>题目范围</label>
@@ -109,9 +107,7 @@
             <label>时间限制</label>
             <a-select v-model="cfg.limit_min" :disabled="cfg.mode === 'recite'">
               <a-option :value="0">不限时</a-option>
-              <a-option :value="30">30 分钟</a-option>
-              <a-option :value="60">60 分钟</a-option>
-              <a-option :value="90">90 分钟（标准考试时长）</a-option>
+              <a-option v-for="n in minuteChoices" :key="n.value" :value="n.value">{{ n.label }}</a-option>
               <a-option :value="-1">自定义时长</a-option>
             </a-select>
             <a-input-number v-if="cfg.limit_min === -1" v-model="cfg.customMin" :min="1" :precision="0" placeholder="请输入分钟数" />
@@ -128,7 +124,7 @@
             <label>出题顺序</label>
             <a-select v-model="cfg.order">
               <a-option value="random">随机（随机抽题）</a-option>
-              <a-option value="seq">顺序（按题号 1 → {{ meta.total || 719 }}）</a-option>
+              <a-option value="seq">顺序（按题号 1 → {{ meta.total }}）</a-option>
             </a-select>
           </div>
         </div>
@@ -177,6 +173,22 @@
           </div>
         </template>
       </section>
+      </template>
+
+      <!-- 首次访问尚无本地快照：中性骨架占位，不展示任何写死的题库信息 -->
+      <template v-else>
+        <section class="hero exam-hero skeleton-hero" aria-busy="true" aria-label="正在加载题库信息">
+          <div class="sk sk-eyebrow"></div>
+          <div class="sk sk-title"></div>
+          <div class="sk sk-desc"></div>
+          <div class="sk-domain-row">
+            <div v-for="n in 4" :key="n" class="sk sk-domain"></div>
+          </div>
+        </section>
+        <section class="panel skeleton-panel" aria-hidden="true">
+          <div v-for="n in 4" :key="n" class="sk sk-line"></div>
+        </section>
+      </template>
     </template>
 
     <!-- ================= 答题 ================= -->
@@ -251,30 +263,24 @@ import { getDeviceId, apiFetch } from '../device.js'
 import { loadActive, clearActive } from '../session.js'
 import { homeRequest } from '../homeSignal.js'
 import { hydrateExam, clearChunkCache } from '../examStore.js'
+import { currentMeta, refreshBankStore } from '../metaStore.js'
 
 const router = useRouter()
 const dev = () => getDeviceId()
 
-// 考纲权重 / 考试事实均来自 /api/meta（随题库切换），此处仅作接口返回前的兜底
-const defaultFacts = [
-  { n: '65', unit: '题', note: '（50 计分 + 15 不计分）' },
-  { n: '90', unit: '分钟', note: '' },
-  { n: '700', unit: '/ 1000 分及格', note: '（约 70%）' },
-]
-const meta = ref({})
-const weightList = computed(() => meta.value.weights || [
-  { code: 'D1', name: '云概念', pct: 24 },
-  { code: 'D2', name: '安全与合规', pct: 30 },
-  { code: 'D3', name: '云技术和服务', pct: 34 },
-  { code: 'D4', name: '计费、定价与支持', pct: 12 },
-])
-const domains = ref([])
+// 题库元信息（名称 / 题量 / 权重 / 考试事实 / 考域）统一来自 metaStore（/api/banks 本地快照 + 后台校准），
+// 首帧即当前题库的真实数据；未拿到前渲染骨架，不写死任何题库数值
+const meta = computed(() => currentMeta.value || {})
+const metaReady = computed(() => !!currentMeta.value)
+const weightList = computed(() => meta.value.weights || [])
+const domains = computed(() => meta.value.domain_list || [])
 const stats = ref({})
 const phase = ref('setup')          // setup / doing / result
 const starting = ref(false)
 const setupErr = ref('')
 
-const cfg = ref({ count: 65, custom: 30, domain: '', limit_min: 90, customMin: 45, mode: 'exam', order: 'random', only: 'all' })
+// count / limit_min 先置空，由当前题库的官方题量 / 时长（meta）填充
+const cfg = ref({ count: null, custom: 30, domain: '', limit_min: null, customMin: 45, mode: 'exam', order: 'random', only: 'all' })
 const exam = ref(null)
 const resumeAnswers = ref({})
 const resumeIdx = ref(0)
@@ -291,12 +297,36 @@ const reviewFilter = ref('')
 const resume = ref(null)
 const resumeExpired = ref(false)
 
-const rawCount = computed(() => cfg.value.count === -1 ? (cfg.value.custom || 0) : cfg.value.count)
-const effectiveCount = computed(() => rawCount.value || meta.value.total || 719)
+const rawCount = computed(() => cfg.value.count === -1 ? (cfg.value.custom || 0) : (cfg.value.count ?? 0))
+const effectiveCount = computed(() => rawCount.value || meta.value.total || 0)
 const effectiveMin = computed(() => {
   if (cfg.value.mode === 'recite') return 0
-  return cfg.value.limit_min === -1 ? (cfg.value.customMin || 0) : cfg.value.limit_min
+  return cfg.value.limit_min === -1 ? (cfg.value.customMin || 0) : (cfg.value.limit_min ?? 0)
 })
+
+// 题量 / 时长选项由当前题库元信息生成（标准考试题量、标准考试时长标注在对应项上），不写死数值
+const countChoices = computed(() => {
+  const std = meta.value.exam_questions
+  const total = meta.value.total || Infinity
+  const list = [20, 50, std, 100].filter(n => Number.isFinite(n) && n > 0 && n <= total)
+  return [...new Set(list)].sort((a, b) => a - b).map(n => ({ value: n, label: n === std ? `${n} 题（标准考试题量）` : `${n} 题` }))
+})
+const minuteChoices = computed(() => {
+  const std = meta.value.exam_minutes
+  const list = [30, 60, 90, std].filter(n => Number.isFinite(n) && n > 0)
+  return [...new Set(list)].sort((a, b) => a - b).map(n => ({ value: n, label: n === std ? `${n} 分钟（标准考试时长）` : `${n} 分钟` }))
+})
+
+// 元信息到达 / 校准后同步默认组卷配置；用户手动改过的值不覆盖
+watch(meta, (m, prev) => {
+  if (!m || !m.name) return
+  if (cfg.value.count === null || (prev && prev.exam_questions && cfg.value.count === prev.exam_questions)) {
+    cfg.value.count = m.exam_questions ?? null
+  }
+  if (cfg.value.mode !== 'recite' && (cfg.value.limit_min === null || (prev && prev.exam_minutes && cfg.value.limit_min === prev.exam_minutes))) {
+    cfg.value.limit_min = m.exam_minutes ?? null
+  }
+}, { immediate: true })
 const onlyLabel = computed(() => ({ all: '全部题目', unanswered: '仅未作答题目', wrong: '仅错题' })[cfg.value.only] || '全部题目')
 const modeDesc = computed(() => {
   if (cfg.value.mode === 'exam') return '答题过程中不显示正误，提交试卷后统一生成成绩单与解析，模拟真实考试环境。'
@@ -428,9 +458,9 @@ function discardResume() {
 
 // ===== 开始考试 =====
 const QUICK_PRESETS = computed(() => {
-  const total = meta.value.total || 719
-  const qn = meta.value.exam_questions || 65
-  const mins = meta.value.exam_minutes || 90
+  const total = meta.value.total || 0
+  const qn = meta.value.exam_questions || 0
+  const mins = meta.value.exam_minutes || 0
   return {
     real: { title: '全真模拟', desc: `${qn} 题 · ${mins} 分钟 · 考试模式 · 随机出题`, preset: { count: qn, limit_min: mins, mode: 'exam', order: 'random', only: 'all', domain: '' } },
     seq: { title: '顺序练习', desc: `${total} 题 · 不限时 · 练习模式 · 按题号顺序`, preset: { count: 0, limit_min: 0, mode: 'practice', order: 'seq', only: 'all', domain: '' } },
@@ -671,21 +701,11 @@ function consumeHandoff() {
   } catch (e) { /* 损坏的交接数据忽略，停留在首页 */ }
 }
 
-onMounted(async () => {
+onMounted(() => {
   consumeHandoff()
   checkResume()
+  refreshBankStore()   // 后台校准题库元信息（有本地快照时首帧已同步渲染）
   refreshStats()
   loadHistory(1)
-  try {
-    const [m, d] = await Promise.all([
-      apiFetch('/api/meta').then(r => r.json()),
-      apiFetch('/api/domains').then(r => r.json()),
-    ])
-    meta.value = m
-    domains.value = d
-    // 默认组卷配置跟随当前题库的官方题量/时长（CLF 65/90，SOA-C03 65/130）
-    if (m && m.exam_questions) cfg.value.count = m.exam_questions
-    if (m && m.exam_minutes) cfg.value.limit_min = m.exam_minutes
-  } catch (e) { /* ignore */ }
 })
 </script>

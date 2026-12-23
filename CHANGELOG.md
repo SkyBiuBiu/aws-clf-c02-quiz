@@ -250,3 +250,22 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
 - **构建**：`Dockerfile.api` 补齐新增的 `bank_ctx.py` 与 `banks/` 目录拷贝（避免线上 `ModuleNotFoundError`）。
 - **校验与测试**：`backend/tools/validate_questions.py` 改为多题库模式（`--bank all|clf-c02|soa-c03`），支持 3–6 选项与各库考域；`backend/tests/test_api.py` 扩充至 **55 项**（新增题库清单/元信息、双库题面与六选项判分、记录/错题/统计/掌握/清库/试卷跨库隔离、旧库迁移回填等），全部通过。
 - **验证**：`vite build` 通过；无头 Chrome 双端实测 24/24：默认 CLF 首页 → 顶栏下拉切 SOA（URL `?bank=soa-c03`、localStorage、品牌、页脚 219、5 张权重卡、130 分钟/720 分）→ 顺序练习首题即 SOA 第 1 题且进度 `1 / 219` → 题库页 219 题 → 切回 CLF（存在进行中试卷时触发确认）恢复 719 题；移动端 390px 视口下拉完整可用。六选项题 `/q/140?bank=soa-c03` 渲染 A–F，选 A/C/E 提交判分正确。
+
+## 十九、v1.0.24 切库首帧无闪烁（题库元信息快照 + 去硬编码）与首屏性能优化
+
+- **问题根因**：切库 `reload` 后 Vue 同步渲染首页，而 `meta` 初始为空、`/api/meta` 异步返回；此窗口内 `Exam.vue` 等模板走写死的 CLF-C02 兜底（`AWS CLF-C02` / `719` / D1–D4 权重 / 65 题 90 分钟 / 700 分 / `cfg={count:65,limit_min:90}`），SOA 页面首帧会闪出 CLF 信息一帧后才被接口返回值替换。`sw.js` 导航网络优先、API 不缓存，与缓存无关。
+- **后端（API v2.2.0）**：
+  - `banks/registry.py` 新增 `domain_dist()` / `domain_list()`；`bank_summary()` 扩展为与 `/api/meta` 字段对齐（新增 `single` / `multi` / `domains` / `domain_list`），一份 `/api/banks` 即可渲染顶栏与各页元信息。
+  - `/api/meta` 新增 `domain_list`（与 `/api/domains` 同构）；`/api/banks`、`/api/meta`、`/api/domains` 统一带 `ETag` + `Cache-Control: public, max-age=0, must-revalidate`，未变化时 reload 返回 `304` 空响应体。
+- **前端去硬编码**：
+  - `bank.js` 去掉写死的 `DEFAULT_BANK` / `knownIds`：合法题库清单与默认题库由 `/api/banks` 的 `items` / `default` 注入并校验回退；`initBank` 把 URL `?bank=` 固化到本地。
+  - 新增 `metaStore.js`（`bankStore` + `currentMeta`）：以 `/api/banks` 为唯一数据源，`localStorage['aws_quiz_banks_v2']` 快照同步 hydrate（首帧即正确题库），`refreshBankStore()` 后台 revalidate 并写回；`apiFetch` 注入 `bank` 时当前题库为空则不注入（由服务端默认兜底）。
+  - `Exam.vue` 删除 `defaultFacts`、D1–D4 权重兜底、`|| 719 / || 90 / || 65`、写死的默认 `cfg`；权重/事实/考域/题量/时长/默认组卷全部来自 `currentMeta`，题量与时长下拉选项按 `exam_questions` / `exam_minutes` 动态生成（标准项自动加标注）；首次访问无快照时显示中性骨架（`skeleton-hero` / `skeleton-panel`），不显示任何题库数值。
+  - `Questions.vue`、`QuestionDetail.vue`（`maxSeq`）、`WrongBook.vue`（考域下拉）改为读取 `metaStore`，不再各自请求 `/api/meta`、`/api/domains`；`App.vue` 品牌名/页脚/`document.title` 全量动态（无题库信息时用中性站点名 `AWS 认证备考系统`）。
+  - `index.html`、`public/manifest.json` 标题与描述中性化，去掉写死的题库名与题数。
+- **切库体验与性能优化**：
+  - `App.vue` 切库时 `await clearChunkCache(null, true)`（`examStore.js` 改为返回事务提交后 resolve 的 Promise，修复 reload 打断 IndexedDB 删除事务的问题），加 `.app.is-switching` 淡出 160ms 后再 `reload()`，消除画面顿挫。
+  - `device.js` 新增 `publicFetch`：公开元信息不等待 `/api/device/claim`，首屏不再被认领往返串行阻塞。
+  - 首屏元信息请求从 `Exam.vue` 的 `/api/meta` + `/api/domains` 两个（题库页再加两个）合并为仅 `/api/banks` 一个且命中本地快照时不阻塞渲染；reload 时走 ETag 304。
+  - `style.css` 新增切库过渡与骨架样式（含 `prefers-reduced-motion` 降级）。
+- **测试与验证**：`backend/tests/test_api.py` 增至 **57 项**（新增 `/api/banks` 与 `/api/meta` 字段一致性、三类元数据 ETag/304/不同资源 ETag 区分），全部通过；`vite build` 通过；无头 Chrome 回归 28/28（`bank-e2e/flicker.mjs`）：首次访问 SOA 仅出现 SOA-C03（骨架占位、无 CLF 文本）→ SOA→CLF、CLF→SOA 两次切库 h1 帧序列唯一、全程未出现另一题库名、考纲 5 卡 S1–S5、事实 65/130/720、默认组卷 65 题 130 分钟、reload 首屏无 `/api/meta`、`/api/domains` 请求；题库页 219 题 + 考域下拉 S1–S5、第 219 题不显示下一题、错题本考域下拉正常。

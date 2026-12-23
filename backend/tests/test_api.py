@@ -516,6 +516,35 @@ def test_banks_registry_and_meta(client):
     assert client.get("/api/meta", params={"bank": "unknown"}).status_code == 400
 
 
+def test_banks_summary_matches_meta(client):
+    """前端首屏只依赖 /api/banks：清单条目须含各页渲染所需的全部元信息，与 /api/meta 一致"""
+    items = {x["id"]: x for x in client.get("/api/banks").json()["items"]}
+    fields = ("name", "title", "subtitle", "tagline", "level", "exam_questions",
+              "exam_minutes", "pass_score", "facts", "weights", "total",
+              "single", "multi", "domains", "domain_list")
+    for bid, params in (("clf-c02", {}), ("soa-c03", SOA)):
+        m = client.get("/api/meta", params=params).json()
+        for k in fields:
+            assert items[bid][k] == m[k], (bid, k)
+        assert items[bid]["domain_list"] == client.get("/api/domains", params=params).json()
+
+
+def test_meta_etag_and_304(client):
+    """静态元数据带 ETag：reload 时内容未变返回 304 空响应体，变化时返回新内容"""
+    for path, params in (("/api/banks", None), ("/api/meta", SOA), ("/api/domains", SOA)):
+        r1 = client.get(path, params=params)
+        etag = r1.headers.get("etag")
+        assert r1.status_code == 200 and etag
+        assert "must-revalidate" in r1.headers.get("cache-control", "")
+        r2 = client.get(path, params=params, headers={"If-None-Match": etag})
+        assert r2.status_code == 304 and r2.content == b""
+        r3 = client.get(path, params=params, headers={"If-None-Match": '"stale"'})
+        assert r3.status_code == 200 and r3.headers.get("etag") == etag
+    # 不同题库 / 不同资源 ETag 不同
+    assert client.get("/api/meta").headers["etag"] != client.get("/api/meta", params=SOA).headers["etag"]
+    assert client.get("/api/banks").headers["etag"] != client.get("/api/meta").headers["etag"]
+
+
 def test_bank_question_isolation_and_six_options(client, device):
     q_clf = client.get("/api/questions/1", params={"device_id": device}).json()
     q_soa = client.get("/api/questions/1", params={**SOA, "device_id": device}).json()

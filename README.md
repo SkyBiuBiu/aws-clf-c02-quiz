@@ -42,9 +42,11 @@
 ### 多题库切换（顶栏下拉）
 
 - 顶栏右侧下拉在 `AWS CLF-C02`（719 题）与 `AWS SOA-C03`（219 题）之间切换；选择持久化在 `localStorage`，并同步到 URL `?bank=soa-c03`（可直达/分享）。
-- 切换即整页刷新重新加载当前题库：若存在进行中试卷会二次确认，确认后清理本地进行中试卷与离线分片缓存。
+- 切换即整页刷新重新加载当前题库：若存在进行中试卷会二次确认，确认后清理本地进行中试卷与离线分片缓存（等待 IndexedDB 删除事务提交后再刷新），页面淡出过渡后加载新题库。
 - **数据完全隔离**：`records`、`exams`、`mastered` 三表均带 `bank_id`，答题记录、错题本、已掌握、考试历史、统计均按题库独立；同一设备身份跨库共用（匿名设备凭证不变）。
 - 页面文案随题库动态切换：标题、题量、考纲权重（CLF 4 域 / SOA 5 域）、考试事实（CLF 65 题 90 分钟 700 分 / SOA 65 题 130 分钟 720 分）、默认组卷题量与时长。
+- **首帧即当前题库，切库不闪旧内容**：`/api/banks` 下发全部题库的完整元信息（字段与 `/api/meta` 对齐：名称、题量、单多选统计、考域明细、权重、考试事实、官方题量/时长），前端 `metaStore.js` 将清单同步缓存到 `localStorage`（`aws_quiz_banks_v2`）并在后台校验更新；切库 reload 后首帧直接由快照渲染，不再经过任何写死的兜底文案。首次访问尚无快照时显示中性骨架（不含任何题库数值/名称）。
+- **零写死**：前端不硬编码任何题库 ID、名称、题数、权重、分值、时长或默认题库——下拉选项与默认题库取自服务端 `default` / `items`，题量与时长选项（标准考试题量/时长标注）、默认组卷参数、详情页最大题号均由元信息生成；新增题库前端无需改动。
 
 ### 模拟考试（首页）
 
@@ -296,13 +298,15 @@ python3 tools/loadtest/loadtest.py --url http://127.0.0.1:8000 --scenario mixed 
 
 > **多题库参数**：除 `/health`、`/api/banks` 外，所有接口均接受可选参数 `bank`（query 或 JSON body，默认 `clf-c02`，可选 `soa-c03`；非法值返回 `400`），数据按 `bank_id` 隔离。前端 `apiFetch` 会自动为每个请求注入当前题库。
 >
+> **静态元数据缓存**：`/api/banks`、`/api/meta`、`/api/domains` 带 `ETag` 与 `Cache-Control: public, max-age=0, must-revalidate`，内容未变时浏览器条件请求返回 `304`（空响应体）；前端首屏用 `publicFetch`（不等待设备认领）请求元信息，避免被 `/api/device/claim` 串行阻塞。
+>
 > **匿名设备凭证**：除 `/health`、`/api/banks`、`/api/meta`、`/api/domains`、`/api/device/claim` 外，其余 `/api/*` 接口需携带服务端签发的 `dq_device` HttpOnly Cookie（HMAC 签名），且请求中的 `device_id` 须与凭证绑定值一致，否则返回 `401/403`。前端通过 `POST /api/device/claim` 自动认领（传入 localStorage 中已有的 `device_id` 即可兼容老数据）。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/health` | 深度健康检查（各题库题数、数据库、版本） |
-| GET | `/api/banks` | 公开题库清单（id / 名称 / 题量 / 考域数 / 权重 / 考试事实） |
-| GET | `/api/meta?bank` | 当前题库统计（总数 / 单选 / 多选 / 考域分布 / 权重 / 考试事实） |
+| GET | `/api/banks` | 公开题库清单：每个题库的完整元信息（与 `/api/meta` 字段对齐，另含 `default` 默认题库） |
+| GET | `/api/meta?bank` | 当前题库统计（总数 / 单选 / 多选 / 考域分布 `domains` 与明细 `domain_list` / 权重 / 考试事实） |
 | GET | `/api/domains?bank` | 当前题库考域及题数、权重 |
 | POST | `/api/device/claim` | 签发/绑定匿名设备凭证 `{device_id?}`，设置 HttpOnly Cookie |
 | GET | `/api/questions?page&size&keyword&status&domain&device_id` | 题目列表 |

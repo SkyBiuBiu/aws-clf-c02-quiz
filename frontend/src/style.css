@@ -182,6 +182,26 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .filter-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .device-tip { color: var(--muted); font-size: 12px; }
 
+/* ===== 切库过渡：旧文档淡出后再刷新，消除画面顿挫 ===== */
+.app { transition: opacity .16s ease; }
+.app.is-switching { opacity: 0; pointer-events: none; }
+
+/* ===== 首屏骨架（首次访问、本地尚无题库快照时占位，不显示任何写死的题库数值） ===== */
+.sk { border-radius: 6px; background: rgba(255,255,255,.14); animation: sk-pulse 1.1s ease-in-out infinite; }
+.skeleton-hero .sk-eyebrow { width: 190px; height: 20px; margin-bottom: 14px; border-radius: 999px; }
+.skeleton-hero .sk-title { width: min(360px, 70%); height: 30px; margin-bottom: 12px; }
+.skeleton-hero .sk-desc { width: min(520px, 90%); height: 16px; }
+.sk-domain-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 22px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.13); }
+.sk-domain { height: 62px; border-radius: 10px; background: rgba(255,255,255,.09); }
+.skeleton-panel .sk-line { height: 16px; margin: 12px 0; background: rgba(0,0,0,.07); }
+.skeleton-panel .sk-line:nth-child(2) { width: 82%; }
+.skeleton-panel .sk-line:nth-child(4) { width: 64%; }
+@keyframes sk-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sk { animation: none; }
+  .app { transition: none; }
+}
+
 /* ===== 考域标签 ===== */
 .domain-badge { background: #eef0f8; color: #4a4f8a; font-size: 11px; }
 
