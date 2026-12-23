@@ -73,8 +73,9 @@ function injectBank(input, init) {
     const q = input.indexOf('?')
     const base = q < 0 ? input : input.slice(0, q)
     const params = new URLSearchParams(q < 0 ? '' : input.slice(q + 1))
-    params.set('bank', bid)
-    url = base + '?' + params.toString()
+    if (bid) params.set('bank', bid)
+    const qs = params.toString()
+    url = qs ? base + '?' + qs : base
   }
   let opts = { credentials: 'same-origin', ...(init || {}) }
   if (typeof opts.body === 'string') {
@@ -86,6 +87,13 @@ function injectBank(input, init) {
     } catch (_) { /* 非 JSON 请求体保持原样 */ }
   }
   return { input: url, opts }
+}
+
+// 公开接口（题库清单 / 元信息等，无需设备凭证）：只注入当前题库，不等待设备认领，
+// 避免首屏渲染被 /api/device/claim 的往返串行阻塞
+export async function publicFetch(input, init) {
+  const { input: url, opts } = injectBank(input, init)
+  return fetch(url, opts)
 }
 
 // 统一 API 请求：自动携带同源 Cookie 与当前题库 bank；

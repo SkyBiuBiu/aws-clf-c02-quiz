@@ -7,7 +7,7 @@
 from bank_ctx import current_bank
 from banks.registry import DEFAULT_BANK, get_bank
 
-APP_VERSION = "v2.1.0"
+APP_VERSION = "v2.2.0"
 
 # 试卷分片下发大小：首屏只返回 1 个分片，其余按需/后台空闲预取，避免整卷阻塞首屏
 EXAM_CHUNK_SIZE = 20

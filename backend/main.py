@@ -12,7 +12,7 @@ from db import _db  # noqa: F401  测试与内部复用
 from routers import questions, exams, wrong, records, meta, device
 from security import verify_device
 
-app = FastAPI(title="AWS Certification Quiz API", version="2.1.0")
+app = FastAPI(title="AWS Certification Quiz API", version="2.2.0")
 
 # 无需设备凭证的公开接口（题库清单 / 静态元数据 / 健康检查 / 凭证签发）
 _PUBLIC_PATHS = {"/health", "/api/banks", "/api/meta", "/api/domains", "/api/device/claim"}

@@ -61,17 +61,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import ExplainBox from '../components/ExplainBox.vue'
 import { getDeviceId, apiFetch } from '../device.js'
+import { currentMeta, refreshBankStore } from '../metaStore.js'
 
 const route = useRoute()
 const router = useRouter()
 const dev = () => getDeviceId()
 const seq = ref(Number(route.params.seq))
-const maxSeq = ref(719)
+// 当前题库总题数来自题库元信息（未加载时 0，服务端 404 兜底）
+const maxSeq = computed(() => currentMeta.value?.total || 0)
 const q = ref(null)
 const selected = ref([])
 const loading = ref(true)
@@ -176,10 +178,8 @@ watch(() => route.params.seq, (v) => {
   const n = Number(v)
   if (n !== seq.value) { seq.value = n; load() }
 })
-onMounted(async () => {
-  apiFetch('/api/meta').then(r => r.ok ? r.json() : null)
-    .then(m => { if (m && m.total) maxSeq.value = m.total })
-    .catch(() => {})
+onMounted(() => {
+  refreshBankStore()
   load()
 })
 </script>

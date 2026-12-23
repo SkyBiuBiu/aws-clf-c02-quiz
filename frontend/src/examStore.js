@@ -47,14 +47,16 @@ function idbPut(key, value) {
     } catch (e) { /* 配额/隐私模式忽略，不影响在线流程 */ }
   }).catch(() => {})
 }
+// 返回 Promise（事务提交后才 resolve）：切库刷新页面前需 await，否则删除事务会被页面卸载打断
 export function clearChunkCache(keepExamId, allBanks = false) {
   const bank = getBankId()
   const prefix = bank + ':'
   const keep = keepExamId ? `${bank}:${keepExamId}:` : ''
-  openDb().then((db) => {
-    if (!db) return
+  return openDb().then((db) => new Promise((resolve) => {
+    if (!db) { resolve(false); return }
     try {
-      const store = db.transaction(STORE, 'readwrite').objectStore(STORE)
+      const tx = db.transaction(STORE, 'readwrite')
+      const store = tx.objectStore(STORE)
       const req = store.getAllKeys()
       req.onsuccess = () => {
         for (const k of req.result || []) {
@@ -65,8 +67,11 @@ export function clearChunkCache(keepExamId, allBanks = false) {
           }
         }
       }
-    } catch (e) { /* ignore */ }
-  }).catch(() => {})
+      tx.oncomplete = () => resolve(true)
+      tx.onerror = () => resolve(false)
+      tx.onabort = () => resolve(false)
+    } catch (e) { resolve(false) }
+  })).catch(() => false)
 }
 
 function applyChunk(exam, offset, list) {

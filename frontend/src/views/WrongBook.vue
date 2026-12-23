@@ -109,12 +109,13 @@ import { useRouter } from 'vue-router'
 import { Modal, Message } from '@arco-design/web-vue'
 import { getDeviceId, apiFetch } from '../device.js'
 import { loadActive, clearActive } from '../session.js'
+import { currentMeta, refreshBankStore } from '../metaStore.js'
 
 const router = useRouter()
 const dev = () => getDeviceId()
 const tab = ref('wrong')            // wrong = 当前错题 / mastered = 已掌握
 const items = ref([])
-const domains = ref([])
+const domains = computed(() => currentMeta.value?.domain_list || [])
 const total = ref(0)
 const page = ref(1)
 const size = 20
@@ -142,11 +143,8 @@ async function refreshStats() {
   } catch (e) { /* ignore */ }
 }
 
-onMounted(async () => {
-  try {
-    const d = await apiFetch('/api/domains')
-    if (d.ok) domains.value = await d.json()
-  } catch (e) { /* 考域加载失败不影响列表 */ }
+onMounted(() => {
+  refreshBankStore()   // 考域下拉来自题库元信息快照，无额外请求
   refreshStats()
   load(1)
 })
