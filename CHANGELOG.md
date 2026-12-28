@@ -270,7 +270,7 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
   - `style.css` 新增切库过渡与骨架样式（含 `prefers-reduced-motion` 降级）。
 - **测试与验证**：`backend/tests/test_api.py` 增至 **57 项**（新增 `/api/banks` 与 `/api/meta` 字段一致性、三类元数据 ETag/304/不同资源 ETag 区分），全部通过；`vite build` 通过；无头 Chrome 回归 28/28（`bank-e2e/flicker.mjs`）：首次访问 SOA 仅出现 SOA-C03（骨架占位、无 CLF 文本）→ SOA→CLF、CLF→SOA 两次切库 h1 帧序列唯一、全程未出现另一题库名、考纲 5 卡 S1–S5、事实 65/130/720、默认组卷 65 题 130 分钟、reload 首屏无 `/api/meta`、`/api/domains` 请求；题库页 219 题 + 考域下拉 S1–S5、第 219 题不显示下一题、错题本考域下拉正常。
 
-## 二十、v1.0.25 SOA-C03 题库合并去重（219 → 373 题）与题图支持
+## 二十、v1.0.26 SOA-C03 题库合并去重（219 → 373 题）与题图支持
 
 - **背景**：新版 `AWS SOA-C03 中文新版 246.pdf` 整理完成后（见 246 题修正版 Word），与已发版的 219 题并非包含关系，而是同一考纲的不同题目抽样；跨译文比对确认 91 道同题（措辞不同、考点/选项一致），旧版内部另有 1 对重复（Q97/Q98）。
 - **去重口径**：以新版 246 题为主（译文与答案质量更高：新 Q59/Q49 与 Q41/Q40 两对旧版答案标注有误，新版正确），旧版仅补入 127 道独有题；合并后 **373 题**（343 单选 + 30 多选），题干规范化后两两查重 0 重复，seq 1..373 连续。
@@ -278,3 +278,4 @@ python backend/tools/validate_questions.py   # 结构与文本健康度校验
 - **题图支持**：8 张 PDF 内嵌 JPEG（合计 124KB）落到 `frontend/public/bank-images/soa-c03/img-01..08.jpg`；题目 JSON 增加可选 `images` 字段（`stem` 带 `after` 锚点、`options` 按字母映射），后端 `_question_public()` 与 `exam_detail()` 透传；新增 `frontend/src/components/QuestionMedia.vue`，在题目详情、考试/练习/背题 runner 与成绩单复习区按锚点插图，Q180 四个纯图选项直接展示图片（选项文本填「（见下图）」以通过结构校验）。
 - **测试与验证**：`validate_questions.py --bank soa-c03` 结构校验通过；`backend/tests/test_api.py` 增至 **58 项**（更新题数断言、6 选项题号改为动态定位、新增题图与静态资源存在性测试）；`vite build` 通过（8 张图进入 dist）。
 - **注意**：题号重排后，旧版 SOA 已存的答题记录/错题/考试历史按 seq 关联可能错位（线上真实用户极少，未做数据迁移）。
+- **发布记录**：v1.0.25 的 CI 门禁失败（新增测试误检 `frontend/dist`，而 test job 先于 vite build 运行），未部署；改为检查入库源文件 `frontend/public/...` 后以 **v1.0.26** 发布，4 job 全绿。
