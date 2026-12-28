@@ -504,15 +504,15 @@ def test_banks_registry_and_meta(client):
     b = client.get("/api/banks").json()
     assert [x["id"] for x in b["items"]] == ["clf-c02", "soa-c03"]
     assert b["default"] == "clf-c02"
-    assert [x["total"] for x in b["items"]] == [719, 219]
+    assert [x["total"] for x in b["items"]] == [719, 373]
     m_clf = client.get("/api/meta").json()
     m_soa = client.get("/api/meta", params=SOA).json()
     assert m_clf["bank"] == "clf-c02" and m_clf["total"] == 719 and len(m_clf["weights"]) == 4
-    assert m_soa["bank"] == "soa-c03" and m_soa["total"] == 219 and len(m_soa["weights"]) == 5
+    assert m_soa["bank"] == "soa-c03" and m_soa["total"] == 373 and len(m_soa["weights"]) == 5
     d_soa = client.get("/api/domains", params=SOA).json()
     assert [x["code"] for x in d_soa] == ["S1", "S2", "S3", "S4", "S5"]
     h = client.get("/health").json()
-    assert h["banks"] == {"clf-c02": 719, "soa-c03": 219}
+    assert h["banks"] == {"clf-c02": 719, "soa-c03": 373}
     assert client.get("/api/meta", params={"bank": "unknown"}).status_code == 400
 
 
@@ -551,11 +551,13 @@ def test_bank_question_isolation_and_six_options(client, device):
     assert q_clf["stem"] != q_soa["stem"]
     assert len(q_clf["options"]) == 4
     assert [o["label"] for o in q_soa["options"]][:4] == ["A", "B", "C", "D"]
-    # 6 选项 F：判分与规范化均需支持 ABCDEF
-    q6 = client.get("/api/questions/140", params=SOA).json()
+    # 6 选项 F：判分与规范化均需支持 ABCDEF（题号随题库更新动态定位）
+    from config import get_bank
+    q6_seq = next(q["seq"] for q in get_bank("soa-c03")["questions"] if len(q["options"]) == 6)
+    q6 = client.get(f"/api/questions/{q6_seq}", params=SOA).json()
     assert [o["label"] for o in q6["options"]] == ["A", "B", "C", "D", "E", "F"]
     r = client.post("/api/submit", params=SOA, json={
-        "device_id": device, "seq": 140, "answer": "A,C,E"})
+        "device_id": device, "seq": q6_seq, "answer": "A,C,E"})
     assert r.status_code == 200 and r.json()["correct"] is True
     assert r.json()["correct_answer"] == "ACE"
     # 跨库题号不存在时不得串到另一库
@@ -667,3 +669,18 @@ print("MIGRATION_OK")
     res = subprocess.run([sys.executable, "-c", script, str(old_db), backend],
                          capture_output=True, text=True, check=True)
     assert "MIGRATION_OK" in res.stdout
+
+def test_soa_question_images(client):
+    """合并后 SOA 题图随题目下发，纯图选项题（Q180）也保留全部选项文本与图片"""
+    q1 = client.get("/api/questions/1", params=SOA).json()
+    assert q1["images"]["stem"]["after"] in q1["stem"]
+    assert q1["images"]["stem"]["src"].startswith("/bank-images/soa-c03/")
+    q180 = client.get("/api/questions/180", params=SOA).json()
+    assert set(q180["images"]["options"]) == {"A", "B", "C", "D"}
+    assert all(o["text"].strip() for o in q180["options"])
+    assert "images" not in client.get("/api/questions/2", params=SOA).json()
+    # 静态资源随前端构建产物存在
+    from pathlib import Path
+    dist = Path(__file__).resolve().parents[2] / "frontend/dist"
+    for src in [q1["images"]["stem"]["src"]] + [v["src"] for v in q180["images"]["options"].values()]:
+        assert (dist / src.lstrip("/")).exists(), src

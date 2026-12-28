@@ -57,7 +57,7 @@
                 <a-button v-if="showExplainBtn" type="text" size="small" @click="viewExplain">查看解析</a-button>
               </div>
 
-              <p class="stem">{{ current.stem }}</p>
+              <QuestionMedia part="stem" :q="current" />
               <p v-if="current.multi" class="multi-tip">
                 {{ isRecite ? '多选题 · 正确选项已高亮标出' : (exam.mode === 'practice' ? '多选题 · 请选择全部正确选项后点击「确认答案」' : '多选题 · 请选择全部正确选项') }}
               </p>
@@ -69,7 +69,7 @@
                         :aria-label="`选项 ${opt.label}：${opt.text}`"
                         :disabled="locked || isRecite" @click="onOption(opt.label)">
                   <span class="opt-letter">{{ opt.label }}</span>
-                  <span class="opt-text">{{ opt.text }}</span>
+                  <QuestionMedia part="option" :q="current" :label="opt.label" :text="opt.text" />
                   <span v-if="optMark(opt.label)" class="opt-mark">{{ optMark(opt.label) }}</span>
                 </button>
               </div>
@@ -201,6 +201,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Modal, Message } from '@arco-design/web-vue'
 import AnswerSheet from './AnswerSheet.vue'
 import ExplainBox from './ExplainBox.vue'
+import QuestionMedia from './QuestionMedia.vue'
 import { getDeviceId, apiFetch } from '../device.js'
 import { saveActive, clearActive } from '../session.js'
 import { ensureQuestion, prefetchAll } from '../examStore.js'

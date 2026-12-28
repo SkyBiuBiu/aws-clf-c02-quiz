@@ -132,6 +132,12 @@ select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; 
 .detail .q-head, .q-head { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .orig { color: var(--muted); font-size: 12px; }
 .last-hint { font-size: 12px; padding: 3px 10px; border-radius: 12px; background: #f5f6f8; }
+.stem-figure { margin: -6px 0 14px; }
+.stem-figure img, .option-image {
+  max-width: 100%; height: auto; display: block; border-radius: 6px;
+  border: 1px solid var(--line); background: #fff;
+}
+.option-image { margin: 2px 0; }
 .stem { font-size: 16px; font-weight: 500; margin: 0 0 16px; white-space: pre-wrap; line-height: 1.75; }
 .options { display: flex; flex-direction: column; gap: 8px; }
 .option {

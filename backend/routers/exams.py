@@ -359,5 +359,7 @@ def exam_detail(exam_id: str, device_id: str):
         d["explain"] = q.get("explain", "")
         d["domain"] = q.get("domain", current_bank()["default_domain"])
         d["options"] = [{"label": L, "text": t} for L, t in q.get("options", [])]
+        if q.get("images"):
+            d["images"] = q["images"]
         items.append(d)
     return {"exam": dict(exam), "items": items}
