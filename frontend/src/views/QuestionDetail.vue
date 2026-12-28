@@ -15,7 +15,7 @@
             上次作答：{{ q.last.user_answer || '未作答' }} {{ q.last.is_correct ? '✓ 正确' : '✗ 错误' }}
           </span>
         </div>
-        <p class="stem">{{ q.stem }}</p>
+        <QuestionMedia part="stem" :q="q" />
         <p v-if="q.multi" class="multi-tip">多选题 · 请选择全部正确选项后点击「确认答案」</p>
 
         <div class="options">
@@ -23,7 +23,7 @@
                   class="option" :class="optClass(opt.label)"
                   :disabled="submitted || submitting" @click="onOption(opt.label)">
             <span class="opt-letter">{{ opt.label }}</span>
-            <span class="opt-text">{{ opt.text }}</span>
+            <QuestionMedia part="option" :q="q" :label="opt.label" :text="opt.text" />
             <span v-if="optMark(opt.label)" class="opt-mark">{{ optMark(opt.label) }}</span>
           </button>
         </div>
@@ -65,6 +65,7 @@ import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import ExplainBox from '../components/ExplainBox.vue'
+import QuestionMedia from '../components/QuestionMedia.vue'
 import { getDeviceId, apiFetch } from '../device.js'
 import { currentMeta, refreshBankStore } from '../metaStore.js'
 

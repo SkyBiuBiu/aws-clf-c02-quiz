@@ -1,6 +1,6 @@
 # AWS 认证在线备考系统（CLF-C02 / SOA-C03）
 
-> 面向 **AWS Certified Cloud Practitioner（CLF-C02）** 与 **AWS Certified CloudOps Engineer - Associate（SOA-C03）** 中文考试的在线刷题与模拟备考网站。内置两套题库：CLF-C02 **719 题**（632 单选 + 87 多选）、SOA-C03 **219 题**（201 单选 + 18 多选，含六选项多选题），顶栏下拉即可切换题库，两库的答题记录 / 错题本 / 考试历史按题库完全隔离。支持模拟考试、顺序/随机练习、背题模式、错题本与答题记录，免登录、开箱即用。
+> 面向 **AWS Certified Cloud Practitioner（CLF-C02）** 与 **AWS Certified CloudOps Engineer - Associate（SOA-C03）** 中文考试的在线刷题与模拟备考网站。内置两套题库：CLF-C02 **719 题**（632 单选 + 87 多选）、SOA-C03 **373 题**（343 单选 + 30 多选，含六选项多选题与 8 张题图），顶栏下拉即可切换题库，两库的答题记录 / 错题本 / 考试历史按题库完全隔离。支持模拟考试、顺序/随机练习、背题模式、错题本与答题记录，免登录、开箱即用。
 
 [![Build, Release & Deploy](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/actions/workflows/deploy.yml/badge.svg)](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/actions/workflows/deploy.yml)
 [![GitHub release](https://img.shields.io/github/v/release/SkyBiuBiu/aws-clf-c02-quiz)](https://github.com/SkyBiuBiu/aws-clf-c02-quiz/releases)
@@ -32,7 +32,7 @@
 
 本项目把一份 CLF-C02 中文题库整理成可持续维护的在线备考网站，目标是让考生用接近真实考试的方式练习，并按考域、错题、答题记录有针对性地复习。
 
-- **数据**：双题库。CLF-C02 719 题覆盖 4 大考域；SOA-C03 219 题覆盖 5 大考域（含 3 道 6 选项多选题）。两库题干、选项、解析均经术语校订；SOA-C03 题库由整理后的中文 PDF 结构化生成（`backend/tools/build_soa_bank.py` 可复现）。
+- **数据**：双题库。CLF-C02 719 题覆盖 4 大考域；SOA-C03 373 题覆盖 5 大考域（含 3 道 6 选项多选题与 4 道题的 8 张题图）。两库题干、选项、解析均经术语校订；SOA-C03 由 246 题新版与已发版 219 题合并去重生成（`backend/tools/merge_soa_bank.py` 可复现，考域归类沿用 `build_soa_bank.py`）。
 - **多题库**：`backend/banks/registry.py` 注册各认证题库（元信息、考域、权重、考试事实与数据文件），后端按请求参数 `bank`（默认 `clf-c02`）路由到对应题库；新增题库只需登记一条配置并把 JSON 放入 `backend/banks/`。
 - **架构**：前后端分离。Vue 3 静态前端由 nginx 托管并反向代理 API，FastAPI 提供纯 API 服务，SQLite 持久化答题数据，docker compose 编排双容器。
 - **体验**：无需注册登录，以匿名设备 ID 隔离数据；桌面与移动端自适应，移动端做题支持卡片式左右滑动切题。
@@ -41,7 +41,7 @@
 
 ### 多题库切换（顶栏下拉）
 
-- 顶栏右侧下拉在 `AWS CLF-C02`（719 题）与 `AWS SOA-C03`（219 题）之间切换；选择持久化在 `localStorage`，并同步到 URL `?bank=soa-c03`（可直达/分享）。
+- 顶栏右侧下拉在 `AWS CLF-C02`（719 题）与 `AWS SOA-C03`（373 题）之间切换；选择持久化在 `localStorage`，并同步到 URL `?bank=soa-c03`（可直达/分享）。
 - 切换即整页刷新重新加载当前题库：若存在进行中试卷会二次确认，确认后清理本地进行中试卷与离线分片缓存（等待 IndexedDB 删除事务提交后再刷新），页面淡出过渡后加载新题库。
 - **数据完全隔离**：`records`、`exams`、`mastered` 三表均带 `bank_id`，答题记录、错题本、已掌握、考试历史、统计均按题库独立；同一设备身份跨库共用（匿名设备凭证不变）。
 - 页面文案随题库动态切换：标题、题量、考纲权重（CLF 4 域 / SOA 5 域）、考试事实（CLF 65 题 90 分钟 700 分 / SOA 65 题 130 分钟 720 分）、默认组卷题量与时长。
@@ -156,7 +156,7 @@ aws-clf-c02-quiz/
 │   ├── bank_ctx.py           # 请求级当前题库上下文（ContextVar）
 │   ├── banks/                # 题库注册表与数据文件
 │   │   ├── registry.py       # 题库声明（元信息/考域/权重/考试事实/数据文件）
-│   │   └── soa-c03.json      # SOA-C03 219 题（5 大考域 S1–S5）
+│   │   └── soa-c03.json      # SOA-C03 373 题（5 大考域 S1–S5，含题图引用）
 │   ├── db.py                 # SQLite 连接池、建表迁移（含 bank_id 迁移）与查询辅助
 │   ├── models.py             # 请求体 Pydantic 模型
 │   ├── routers/              # 按模块拆分的路由（questions/exams/wrong/records/meta）
@@ -168,6 +168,7 @@ aws-clf-c02-quiz/
 │   ├── static/index.html     # 后端静态兜底页
 │   └── tools/                # 题库维护与校验脚本
 │       ├── build_soa_bank.py # SOA-C03 题库转换与考域归类
+│       └── merge_soa_bank.py # 246 题与 219 题合并去重（可复现）
 │       ├── aws_terms.py      # AWS 术语表
 │       ├── term_fixes.py     # 术语校订规则
 │       ├── fix_questions.py  # 题库文本修正（入口）
@@ -282,17 +283,17 @@ python3 tools/loadtest/loadtest.py --url http://127.0.0.1:8000 --scenario mixed 
 | D3 | 云技术与服务 Cloud Technology & Services | 290 | 34% |
 | D4 | 计费、定价与支持 Billing, Pricing & Support | 84 | 12% |
 
-**SOA-C03（`bank=soa-c03`，219 题）** — `backend/tools/build_soa_bank.py` 按官方 5 大内容领域归类（PDF 显式章节标记优先，其余关键词加权）：
+**SOA-C03（`bank=soa-c03`，373 题）** — 由 246 题新版与已发版 219 题跨译文去重合并（剔除 91 道同题及 1 道旧版内部重复），按官方 5 大内容领域归类：
 
 | 域 | 名称 | 题数 | 官方权重 |
 |---|---|---:|---:|
-| S1 | 监控、日志记录、分析、修复和性能优化 | 49 | 22% |
-| S2 | 可靠性和业务连续性 | 27 | 22% |
-| S3 | 部署、预置和自动化 | 31 | 22% |
-| S4 | 安全性与合规性 | 60 | 16% |
-| S5 | 联网和内容分发 | 52 | 18% |
+| S1 | 监控、日志记录、分析、修复和性能优化 | 86 | 22% |
+| S2 | 可靠性和业务连续性 | 42 | 22% |
+| S3 | 部署、预置和自动化 | 48 | 22% |
+| S4 | 安全性与合规性 | 100 | 16% |
+| S5 | 联网和内容分发 | 97 | 18% |
 
-> SOA-C03 原始 PDF 中 Q32 仅 3 个选项、Q120 无解析，如实保留；Q140/Q148/Q217 为 6 选项多选题（A–F）。
+> 新版 246 题中的 Q59、Q65、Q77 原 PDF 无解析，如实保留；Q244、Q320、Q324 为 6 选项多选题（A–F）；Q1、Q97、Q180、Q237 含题图（共 8 张，Q180 的 A–D 四个选项均为图片），静态资源位于 `frontend/public/bank-images/soa-c03/`，由 `QuestionMedia.vue` 随题渲染。
 
 ## API 概览
 

@@ -233,11 +233,11 @@
             <span>作答答案 <b :class="r.correct ? 'ok' : 'bad'">{{ fmtAns(r.user_answer) }}</b></span>
             <span>正确答案 <b class="answer">{{ fmtAns(r.correct_answer) }}</b></span>
           </div>
-          <p class="stem small">{{ r.stem }}</p>
+          <QuestionMedia part="review-stem" :q="r" />
           <ul v-if="r.options && r.options.length" class="review-opts">
             <li v-for="o in r.options" :key="o.label"
                 :class="{ correct: r.correct_answer.includes(o.label), wrong: (r.user_answer || '').includes(o.label) && !r.correct_answer.includes(o.label) }">
-              <b>{{ o.label }}.</b> {{ o.text }}
+              <b>{{ o.label }}.</b> <QuestionMedia part="review-option" :q="r" :label="o.label" :text="o.text" />
             </li>
           </ul>
           <ExplainBox :text="r.explain || '原始资料未提供解析'" :tone="r.correct ? 'ok' : 'bad'" />
@@ -259,6 +259,7 @@ import { useRouter } from 'vue-router'
 import { Modal, Message } from '@arco-design/web-vue'
 import ExamRunner from '../components/ExamRunner.vue'
 import ExplainBox from '../components/ExplainBox.vue'
+import QuestionMedia from '../components/QuestionMedia.vue'
 import { getDeviceId, apiFetch } from '../device.js'
 import { loadActive, clearActive } from '../session.js'
 import { homeRequest } from '../homeSignal.js'
@@ -602,7 +603,7 @@ async function viewHistory(examId) {
       results: data.items.map(i => ({
         seq: i.seq, user_answer: i.user_answer, correct_answer: i.correct_answer,
         correct: !!i.is_correct, explain: i.explain || '', stem: i.stem || '',
-        options: i.options || [],
+        options: i.options || [], images: i.images || null,
       })),
     }
     resultFromHistory.value = true
