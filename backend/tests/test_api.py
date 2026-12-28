@@ -679,8 +679,8 @@ def test_soa_question_images(client):
     assert set(q180["images"]["options"]) == {"A", "B", "C", "D"}
     assert all(o["text"].strip() for o in q180["options"])
     assert "images" not in client.get("/api/questions/2", params=SOA).json()
-    # 静态资源随前端构建产物存在
+    # 静态资源源文件入库（CI test job 先于 vite build 运行，故不检查 dist）
     from pathlib import Path
-    dist = Path(__file__).resolve().parents[2] / "frontend/dist"
+    pub = Path(__file__).resolve().parents[2] / "frontend/public"
     for src in [q1["images"]["stem"]["src"]] + [v["src"] for v in q180["images"]["options"].values()]:
-        assert (dist / src.lstrip("/")).exists(), src
+        assert (pub / src.lstrip("/")).exists(), src
